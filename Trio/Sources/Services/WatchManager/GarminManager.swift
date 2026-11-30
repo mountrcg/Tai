@@ -1917,7 +1917,7 @@ final class BaseGarminManager: NSObject, GarminManager, Injectable {
                 ("link_epoch", String(current.linkEpoch))
             ])
         }
-        markLinkProof(deviceID)
+        markLinkProof(deviceID, resetBackoff: false)
         closeReconnectObservation(deviceID, outcome: ("ready", eventMS), reason: "observed")
         resumePendingEvaluation(on: deviceID)
 
@@ -1968,11 +1968,15 @@ final class BaseGarminManager: NSObject, GarminManager, Injectable {
         }
     }
 
-    /// Positive evidence that the link works: drops the streak and any armed recovery, resets the backoff.
-    private func markLinkProof(_ deviceID: UUID) {
+    /// Positive evidence that the link works: drops the streak and any armed recovery.
+    /// Only delivery resets the backoff; ready follows every re-registration and proves nothing about sends.
+    private func markLinkProof(_ deviceID: UUID, resetBackoff: Bool = true) {
         guard var device = deviceRegistrations[deviceID] else { return }
         device.recovery.recoveryWork?.work.cancel()
-        device.recovery = LinkRecoveryState(proofEpoch: device.recovery.proofEpoch + 1)
+        device.recovery = LinkRecoveryState(
+            proofEpoch: device.recovery.proofEpoch + 1,
+            backoffStep: resetBackoff ? 0 : device.recovery.backoffStep
+        )
         deviceRegistrations[deviceID] = device
     }
 
@@ -1994,8 +1998,9 @@ final class BaseGarminManager: NSObject, GarminManager, Injectable {
         guard isForegroundActive, var device = deviceRegistrations[deviceID],
               attempt.proofEpoch == device.recovery.proofEpoch
         else { return }
-        let qualifies = kind == .watchface
-            && (result.rawValue == Self.deviceNotAvailableRaw || result.rawValue == Self.maxRetriesRaw)
+        // a datafield on the same device must not break the watchface streak
+        guard kind == .watchface else { return }
+        let qualifies = (result.rawValue == Self.deviceNotAvailableRaw || result.rawValue == Self.maxRetriesRaw)
         guard qualifies else {
             device.recovery.recoveryWork?.work.cancel()
             device.recovery.recoveryWork = nil

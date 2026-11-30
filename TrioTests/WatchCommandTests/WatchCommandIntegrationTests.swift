@@ -1049,6 +1049,22 @@ func garminField(_ key: String, in line: String) -> String? {
         await advance(seconds: 2)
     }
 
+    /// Like `finalResult`, but completes the first sends and the retries in the given app order.
+    func orderedFinalResult(_ raws: [(UUID, Int)], on device: IQDevice, value: Int) async {
+        client.completionMode = .held
+        await broadcast(value)
+        for (appUUID, raw) in raws {
+            #expect(client.completeHeld(raw, app: appUUID, on: device.uuid))
+        }
+        await settleMain()
+        await advance(seconds: 2)
+        for (appUUID, raw) in raws {
+            #expect(client.completeHeld(raw, app: appUUID, on: device.uuid))
+        }
+        await settleMain()
+        client.completionMode = .inline
+    }
+
     var reconnectDelays: [String] {
         fake.lines("reconnect.start").compactMap { garminField("delay_s", in: $0) }
     }
@@ -1441,15 +1457,45 @@ func garminField(_ key: String, in line: String) -> String? {
         }
         await only.advance(seconds: 300)
         #expect(only.client.calls("unregisterDevice").isEmpty)
+    }
 
-        let mixed = try await GarminDeliveryFixture(datafields: [.trio])
-        await mixed.select([mixed.deviceA])
-        await mixed.status(.connected, of: mixed.deviceA)
-        for value in [100, 110, 120] {
-            await mixed.finalResult([mixed.watchfaceUUID: 3, mixed.datafieldUUID: 9], on: mixed.deviceA, value: value)
+    @Test(
+        "A datafield final neither breaks a watchface pair nor cancels an armed reconnect",
+        arguments: [true, false]
+    ) func testDatafieldFinalNeutral(datafieldFirst: Bool) async throws {
+        let f = try await GarminDeliveryFixture(datafields: [.trio])
+        await f.select([f.deviceA])
+        await f.status(.connected, of: f.deviceA)
+        func finals(watchface raw: Int, value: Int) async {
+            let watchface = (f.watchfaceUUID, raw), datafield = (f.datafieldUUID, 9)
+            let order = datafieldFirst ? [datafield, watchface] : [watchface, datafield]
+            await f.orderedFinalResult(order, on: f.deviceA, value: value)
         }
-        await mixed.advance(seconds: 300)
-        #expect(mixed.client.calls("unregisterDevice").isEmpty, "A datafield final breaks the watchface pair")
+
+        await finals(watchface: 3, value: 100)
+        await finals(watchface: 9, value: 110)
+        #expect(f.fake.pendingDelays.contains(30))
+
+        // further mixed finals while armed leave the timer running
+        await finals(watchface: 3, value: 120)
+        #expect(f.client.calls("unregisterDevice").isEmpty)
+        await f.advance(seconds: 30)
+        #expect(f.client.calls("unregisterDevice").count == 1)
+        let start = try #require(f.fake.lines("reconnect.start").first)
+        #expect(garminField("result_1", in: start) == "DeviceNotAvailable")
+        #expect(garminField("result_2", in: start) == "MaxRetries")
+    }
+
+    @Test("A watchface Timeout still breaks a pair next to datafield finals") func testWatchfaceTimeoutWithDatafield(
+    ) async throws {
+        let f = try await GarminDeliveryFixture(datafields: [.trio])
+        await f.select([f.deviceA])
+        await f.status(.connected, of: f.deviceA)
+        await f.orderedFinalResult([(f.watchfaceUUID, 3), (f.datafieldUUID, 9)], on: f.deviceA, value: 100)
+        await f.orderedFinalResult([(f.watchfaceUUID, 8), (f.datafieldUUID, 9)], on: f.deviceA, value: 110)
+        await f.orderedFinalResult([(f.datafieldUUID, 9), (f.watchfaceUUID, 3)], on: f.deviceA, value: 120)
+        await f.advance(seconds: 300)
+        #expect(f.client.calls("unregisterDevice").isEmpty)
     }
 
     @Test("A reconnect re-registers only the failing device and keeps its apps") func testDeviceOnlyReconnect() async throws {
@@ -1485,7 +1531,8 @@ func garminField(_ key: String, in line: String) -> String? {
         #expect(f.fake.pendingDelays.filter { $0 >= 30 }.isEmpty, "Nothing re-arms at the tail")
     }
 
-    @Test("Backoff runs 30, 60, 120, 240, 300, 300 s with fresh evidence each time") func testBackoffSteps() async throws {
+    @Test("Backoff runs 30, 60, 120, 240, 300, 300 s with a ready after each re-registration") func testBackoffSteps(
+    ) async throws {
         let f = try await GarminDeliveryFixture(datafields: [])
         await f.select([f.deviceA])
         var value = 100
@@ -1494,18 +1541,21 @@ func garminField(_ key: String, in line: String) -> String? {
             await f.finalResult([f.watchfaceUUID: 3], on: f.deviceA, value: value)
             await f.finalResult([f.watchfaceUUID: 3], on: f.deviceA, value: value + 1)
             value += 10
-            // the owed resend after the reconnect fails too, so no proof resets the backoff
+            // the owed resend after the reconnect fails too, so only ready follows the re-registration
             f.client.queueResults([3, 3], to: f.watchfaceUUID, on: f.deviceA.uuid)
             await f.advance(seconds: 300)
+            #expect(f.client.calls("registerDevice").count == f.reconnectDelays.count + 1)
+            await f.ready(f.deviceA)
             await f.advance(seconds: 300)
         }
         #expect(f.reconnectDelays == ["30", "60", "120", "240", "300", "300"])
 
-        await f.status(.connected, of: f.deviceA)
+        // a successful owed resend after ready resets the backoff
         await f.ready(f.deviceA)
         await f.finalResult([f.watchfaceUUID: 3], on: f.deviceA, value: 500)
         await f.finalResult([f.watchfaceUUID: 3], on: f.deviceA, value: 510)
-        #expect(f.fake.pendingDelays.contains(30), "Proof resets the backoff")
+        await f.advance(seconds: 30)
+        #expect(f.reconnectDelays.last == "30", "Delivery resets the backoff")
     }
 
     @Test(
