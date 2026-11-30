@@ -30,10 +30,11 @@ struct AppShortcuts: AppShortcutsProvider {
             shortTitle: "Schedule TT Preset",
             systemImageName: "calendar.badge.clock"
         )
-        // ListStateIntent and RestartLiveActivityIntent are still AppIntents and
-        // remain available in the Shortcuts app's action picker — they're just
-        // not promoted to Trio's gallery section, so we stay under Apple's
-        // 10-AppShortcut-per-app limit.
+        // ListStateIntent, RestartLiveActivityIntent and ScheduleCustomTempTargetIntent
+        // are still AppIntents and remain available in the Shortcuts app's action
+        // picker — they're just not promoted to Trio's gallery section, so we stay
+        // under Apple's 10-AppShortcut-per-app limit. "Schedule TT Preset" and
+        // "Create TT" remain promoted.
         AppShortcut(
             intent: AddCarbPresetIntent(),
             phrases: [
@@ -97,15 +98,15 @@ struct AppShortcuts: AppShortcutsProvider {
             shortTitle: "Create TT",
             systemImageName: "scope"
         )
-        AppShortcut(
-            intent: ScheduleCustomTempTargetIntent(),
-            phrases: [
-                "Schedule a custom \(.applicationName) Temporary Target",
-                "\(.applicationName) schedule custom temporary target"
-            ],
-            shortTitle: "Schedule TT",
-            systemImageName: "calendar.badge.plus"
-        )
+//        AppShortcut(
+//            intent: ScheduleCustomTempTargetIntent(),
+//            phrases: [
+//                "Schedule a custom \(.applicationName) Temporary Target",
+//                "\(.applicationName) schedule custom temporary target"
+//            ],
+//            shortTitle: "Schedule TT",
+//            systemImageName: "calendar.badge.plus"
+//        )
         AppShortcut(
             intent: OpenTreatmentsIntent(),
             phrases: [
