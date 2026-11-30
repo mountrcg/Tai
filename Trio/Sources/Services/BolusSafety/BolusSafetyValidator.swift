@@ -5,12 +5,19 @@ import Swinject
 /// Shared safety checks applied to any bolus command originating outside the main bolus UI
 /// (remote notifications, Shortcuts, etc.). Keeps validation logic consistent across call sites.
 protocol BolusSafetyValidator {
-    /// Max bolus, max IOB, and the recent-bolus 20% check over the last
-    /// `BolusSafetyEvaluator.recentBolusWindowMinutes`.
-    func validate(bolusAmount: Decimal) async throws -> BolusSafetyResult
+    /// Max bolus, max IOB, and the recent-bolus 20% check. `lookbackStart` widens the window back to
+    /// when the command was issued (e.g. Garmin watch); it never narrows the standard window, `nil` keeps it.
+    func validate(bolusAmount: Decimal, lookbackStart: Date?) async throws -> BolusSafetyResult
     /// Max bolus and max IOB only, for callers that check recent treatments themselves.
     func validateLimits(bolusAmount: Decimal) -> BolusSafetyResult
     func fetchTotalRecentBolusAmount(since date: Date) async throws -> Decimal
+}
+
+extension BolusSafetyValidator {
+    /// Standard recent-bolus window, for callers with no issue-time context (Shortcuts).
+    func validate(bolusAmount: Decimal) async throws -> BolusSafetyResult {
+        try await validate(bolusAmount: bolusAmount, lookbackStart: nil)
+    }
 }
 
 enum BolusSafetyResult: Equatable {
@@ -36,6 +43,12 @@ struct BolusSafetyInputs: Equatable {
 enum BolusSafetyEvaluator {
     static let recentBolusThreshold: Decimal = 0.2
     static let recentBolusWindowMinutes: Int = 6
+
+    /// Start of the recent-bolus window; never later than the standard window start.
+    static func recentBolusWindowStart(lookbackStart: Date?, now: Date) -> Date {
+        let standard = now.addingTimeInterval(-Double(recentBolusWindowMinutes * 60))
+        return min(lookbackStart ?? standard, standard)
+    }
 
     static func evaluateLimits(
         bolusAmount: Decimal,
@@ -87,8 +100,8 @@ final class BaseBolusSafetyValidator: BolusSafetyValidator, Injectable {
         )
     }
 
-    func validate(bolusAmount: Decimal) async throws -> BolusSafetyResult {
-        let windowStart = Date().addingTimeInterval(-Double(BolusSafetyEvaluator.recentBolusWindowMinutes * 60))
+    func validate(bolusAmount: Decimal, lookbackStart: Date?) async throws -> BolusSafetyResult {
+        let windowStart = BolusSafetyEvaluator.recentBolusWindowStart(lookbackStart: lookbackStart, now: Date())
         let inputs = BolusSafetyInputs(
             maxBolus: settingsManager.pumpSettings.maxBolus,
             maxIOB: settingsManager.preferences.maxIOB,

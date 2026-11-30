@@ -158,6 +158,8 @@ final class StubBolusSafetyValidator: BolusSafetyValidator {
         return lock.withLock { results.isEmpty ? result : results.removeFirst() }
     }
 
+    func validateLimits(bolusAmount _: Decimal) -> BolusSafetyResult { .allowed }
+
     func fetchTotalRecentBolusAmount(since _: Date) async throws -> Decimal { 0 }
 }
 
