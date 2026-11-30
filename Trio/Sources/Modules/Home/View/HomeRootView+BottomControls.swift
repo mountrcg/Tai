@@ -165,6 +165,7 @@ extension Home.RootView {
         // cf. https://github.com/nightscout/Trio/issues/1381
         let isSnoozed = state.alarmsSnoozeUntil > state.timerDate
         let remainingMinutes = max(Int(ceil(state.alarmsSnoozeUntil.timeIntervalSince(max(state.timerDate, Date())) / 60)), 0)
+        let remaining = Duration.seconds(remainingMinutes * 60)
 
         Button {
             showSnoozeSheet = true
@@ -173,7 +174,7 @@ extension Home.RootView {
                 Image(systemName: isSnoozed ? "bell.slash.fill" : "bell.fill")
                     .font(.system(size: 19))
                 if isSnoozed {
-                    Text("\(remainingMinutes) m")
+                    Text(remaining.formattedTimeSpan(.minutes))
                         .font(.footnote).fontWeight(.bold).fontDesign(.rounded)
                 }
             }
@@ -191,8 +192,8 @@ extension Home.RootView {
         .accessibilityValue(Text(
             isSnoozed
                 ? String(
-                    format: String(localized: "snoozed, %d minutes remaining", comment: "Accessibility: alarm snooze"),
-                    remainingMinutes
+                    localized: "snoozed, \(remaining.formattedSpokenTimeSpan(.minutes)) remaining",
+                    comment: "Accessibility: alarm snooze; %@ is a duration like \"15 minutes\". Word it so %@ stays unchanged."
                 )
                 : String(localized: "active", comment: "Accessibility: alarms active")
         ))
@@ -216,6 +217,7 @@ extension Home.RootView {
             pumpTimeMismatch: state.pumpStatusBadgeImage != nil,
             lastGlucoseDate: state.glucoseFromPersistence.last?.date,
             maxIOB: state.maxIOB,
+            pendingMealTimeReminder: state.pendingMealTimeReminder,
             tidepoolLoginRequired: state.tidepoolLoginRequired,
             hasOverride: overrideString != nil,
             hasTempTarget: tempTargetString != nil,
@@ -423,6 +425,9 @@ extension Home.RootView {
                     openDosingModeSetting()
                 }
                 .transition(.blurReplace)
+            case let .mealTimeReminderCountdown(reminder):
+                mealTimeReminderCountdownView(reminder)
+                    .transition(.blurReplace)
             case .stats:
                 // The face setting can put the (indefinite) profile card here.
                 if state.settingsManager?.settings.homeStatsPanelFace == .profile, activeProfile.first != nil {
@@ -460,6 +465,58 @@ extension Home.RootView {
     func openTidepoolSetting() {
         selectedTab = 4
         settingsPath.append(SearchResultTarget(screen: .tidepoolConfig, scrollLabel: "Tidepool Integration".localized))
+    }
+
+    /// In-app mirror of the meal-time reminder alarm: a live countdown until the user can eat, with the
+    /// meal summary and a cancel button.
+    @ViewBuilder func mealTimeReminderCountdownView(_ reminder: PendingMealTimeReminder) -> some View {
+        // Empty when neither half is present, matching the reminder body's wording; then only the
+        // countdown is shown.
+        let summary = MealTimeReminderSummary.compact(
+            carbs: NSDecimalNumber(decimal: reminder.carbs).doubleValue,
+            bolusAmount: NSDecimalNumber(decimal: reminder.bolusAmount).doubleValue
+        )
+        let mealSummary: String? = summary.isEmpty ? nil : summary
+
+        HStack {
+            Image(systemName: "fork.knife")
+                .font(.system(size: 25))
+                .accessibilityHidden(true)
+
+            Spacer()
+
+            VStack {
+                Text("Meal-Time Reminder")
+                    .font(.subheadline)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let mealSummary {
+                    Text(mealSummary)
+                        .font(.caption)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }.padding(.leading, 5)
+
+            Spacer()
+
+            // `max` keeps the range valid if this renders after the fire date but before expiry clears it.
+            Text(timerInterval: Date.now ... max(Date.now, reminder.fireDate), countsDown: true)
+                .font(.title3.monospacedDigit().bold())
+                .foregroundStyle(.orange)
+                .accessibilityLabel(Text("Time until you can eat"))
+
+            Button {
+                state.cancelMealTimeReminder()
+            } label: {
+                Image(systemName: "stop.fill")
+                    .font(.system(size: 25))
+                    .foregroundColor(.primary)
+            }
+            .accessibilityLabel(Text("Stop meal-time reminder"))
+        }
+        .padding(.horizontal, 10)
+        .padding(.trailing, 8)
+        .frame(height: HomeLayout.bottomPanelHeight)
+        .glassPanel(tint: .orange, tintOpacity: 0.18, strokeOpacity: 0.30)
     }
 
     func statsDistributionBar(_ segments: [(color: Color, fraction: CGFloat)]) -> some View {
@@ -976,7 +1033,7 @@ extension Home.RootView {
         /// - TRUE:  show the pump bolus
         /// - FALSE:  do not show a progress bar at all
         if let bolusTotal = state.lastPumpBolus?.bolus?.amount {
-            let bolusFraction = progress * (bolusTotal as Decimal)
+            let bolusFraction = progress * bolusTotal.decimalValue
             let bolusString =
                 (bolusProgressFormatter.string(from: bolusFraction as NSNumber) ?? "0")
                     + String(localized: " of ", comment: "Bolus string partial message: 'x U of y U' in home view") +

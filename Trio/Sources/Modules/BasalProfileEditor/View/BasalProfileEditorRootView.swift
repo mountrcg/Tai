@@ -160,7 +160,7 @@ extension BasalProfileEditor {
                     Spacer()
 
                     HStack {
-                        Text(rateFormatter.string(from: state.total as NSNumber) ?? "0")
+                        Text(state.total.formatted(.insulin))
                         Text("U/day")
                             .foregroundStyle(Color.secondary)
                     }

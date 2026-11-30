@@ -42,6 +42,7 @@ class PickerSettingsProvider: ObservableObject, Injectable {
         case "fattyMealFactor": return s.fattyMealFactor
         case "sweetMealFactor": return s.sweetMealFactor
         case "maxIOB": return s.maxIOB
+        case "mealTimeReminderPreset": return s.mealTimeReminderPreset
         case "maxDailySafetyMultiplier": return s.maxDailySafetyMultiplier
         case "currentBasalSafetyMultiplier": return s.currentBasalSafetyMultiplier
         case "autosensMax": return s.autosensMax
@@ -143,6 +144,7 @@ struct DecimalPickerSettings {
     var overrideFactor = PickerSetting(value: 0.8, step: 0.05, min: 0.05, max: 1.5, type: PickerSetting.PickerSettingType.factor)
     var fattyMealFactor = PickerSetting(value: 0.7, step: 0.05, min: 0.05, max: 1, type: PickerSetting.PickerSettingType.factor)
     var sweetMealFactor = PickerSetting(value: 1, step: 0.05, min: 0.05, max: 2, type: PickerSetting.PickerSettingType.factor)
+    var mealTimeReminderPreset = PickerSetting(value: 10, step: 1, min: 1, max: 60, type: PickerSetting.PickerSettingType.minute)
 
     // maxIOB now uses calculated step based on bolusIncrement
     var maxIOB: PickerSetting

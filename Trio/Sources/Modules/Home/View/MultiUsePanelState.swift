@@ -17,6 +17,7 @@ enum MultiUsePanelState: Equatable {
     case pumpTimeMismatch
     case cgmStale
     case maxIOBZero
+    case mealTimeReminderCountdown(PendingMealTimeReminder)
     case tidepoolLoginRequired
     case adjustments(ActiveAdjustment)
     case whatsNew
@@ -32,6 +33,7 @@ enum MultiUsePanelState: Equatable {
         pumpTimeMismatch: Bool,
         lastGlucoseDate: Date?,
         maxIOB: Decimal,
+        pendingMealTimeReminder: PendingMealTimeReminder?,
         tidepoolLoginRequired: Bool,
         hasOverride: Bool,
         hasTempTarget: Bool,
@@ -41,7 +43,11 @@ enum MultiUsePanelState: Equatable {
         now: Date
     ) -> MultiUsePanelState {
         if bolusInProgress { return .bolusProgress }
+        // Without notifications the reminder itself may never arrive (pre-iOS 26 path), so this stays on top.
         if notificationsDisabled { return .notificationsDisabled }
+        // A pending meal-time reminder was just armed by the user and lasts at most an hour, and its banner
+        // holds the only in-app stop button, so it outranks the standing warnings below; they return once it ends.
+        if let pendingMealTimeReminder { return .mealTimeReminderCountdown(pendingMealTimeReminder) }
         if pumpTimeMismatch { return .pumpTimeMismatch }
         if now.timeIntervalSince(lastGlucoseDate ?? .distantPast) > cgmStaleAfter { return .cgmStale }
         // constrained modes clamp Max IOB to 0 without touching the stored value

@@ -104,101 +104,15 @@ struct SettingInputSection<VerboseHint: View>: View {
         setting: PickerSetting,
         decimalValue: Binding<Decimal>
     ) -> some View {
-        VStack {
-            HStack {
-                Text(label)
-                    .foregroundColor(isChanged ? .accentColor : .primary)
-                Spacer()
-                if isChanged, let onReset = onReset {
-                    Button(action: onReset) {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundColor(.secondary)
-                    }
-                    .buttonStyle(BorderlessButtonStyle())
-                }
-                displayText(for: setting, decimalValue: decimalValue.wrappedValue)
-                    .foregroundColor(!displayPicker.wrappedValue ? .primary : .accentColor)
-            }
-            .padding(.top)
-            // whole row is the tap target and reads as one element: "label, value, button"
-            .contentShape(Rectangle())
-            .onTapGesture {
-                displayPicker.wrappedValue.toggle()
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(label))
-            .accessibilityValue(Text(accessibilityValueString(for: setting, decimalValue: decimalValue.wrappedValue)))
-            .accessibilityHint(Text(
-                displayPicker.wrappedValue
-                    ? String(localized: "Closes the value picker", comment: "Accessibility hint")
-                    : String(localized: "Opens a picker to change the value", comment: "Accessibility hint")
-            ))
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { displayPicker.wrappedValue.toggle() }
-
-            if displayPicker.wrappedValue {
-                Picker(selection: decimalValue, label: Text(label)) {
-                    ForEach(pickerSettingsProvider.generatePickerValues(from: setting, units: self.units), id: \.self) { value in
-                        displayText(for: setting, decimalValue: value).tag(value)
-                    }
-                }
-                .pickerStyle(WheelPickerStyle())
-                .frame(maxWidth: .infinity)
-            }
-        }
-    }
-
-    private func displayText(for setting: PickerSetting, decimalValue: Decimal) -> Text {
-        Text(displayString(for: setting, decimalValue: decimalValue))
-    }
-
-    /// The value + unit as a plain string, for the visible label and the
-    /// row's `accessibilityValue` (so VoiceOver announces the value + unit).
-    private func displayString(for setting: PickerSetting, decimalValue: Decimal) -> String {
-        switch setting.type {
-        case .glucose:
-            return decimalValue.formatted(withUnits: units)
-        case .factor:
-            return decimalValue.formatted(.wholePercent)
-        case .factorRaw:
-            return "\(decimalValue)"
-        case .insulinUnit:
-            return "\(decimalValue) \(String(localized: "U", comment: "Insulin unit abbreviation"))"
-        case .insulinUnitPerHour:
-            return "\(decimalValue) \(String(localized: "U/hr", comment: "Insulin unit per hour abbreviation"))"
-        case .gram:
-            return "\(decimalValue) \(String(localized: "g", comment: "Gram abbreviation"))"
-        case .minute:
-            return "\(decimalValue) \(String(localized: "min", comment: "Minutes abbreviation"))"
-        case .hour:
-            return "\(decimalValue) \(String(localized: "hr", comment: "Hours abbreviation"))"
-        case .percent:
-            return "\(decimalValue) \(String(localized: "%", comment: "Percentage symbol"))"
-        }
-    }
-
-    /// Same value as `displayString` but with the unit spelled out for VoiceOver.
-    private func accessibilityValueString(for setting: PickerSetting, decimalValue: Decimal) -> String {
-        switch setting.type {
-        case .glucose:
-            return decimalValue.formatted(for: units) + " " + units.spokenValue
-        case .factor:
-            return decimalValue.formatted(.wholePercent)
-        case .factorRaw:
-            return "\(decimalValue)"
-        case .insulinUnit:
-            return "\(decimalValue) \(UnitSpelling.spoken("U"))"
-        case .insulinUnitPerHour:
-            return "\(decimalValue) \(UnitSpelling.spoken("U/hr"))"
-        case .gram:
-            return "\(decimalValue) \(UnitSpelling.spoken("g"))"
-        case .minute:
-            return "\(decimalValue) \(UnitSpelling.spoken("min"))"
-        case .hour:
-            return "\(decimalValue) \(UnitSpelling.spoken("hr"))"
-        case .percent:
-            return "\(decimalValue) \(UnitSpelling.spoken("%"))"
-        }
+        PickerSettingRow(
+            label: label,
+            decimalValue: decimalValue,
+            setting: setting,
+            units: units,
+            displayPicker: displayPicker,
+            isChanged: isChanged,
+            onReset: onReset
+        )
     }
 
     private func toggleView(label: String, isOn: Binding<Bool>) -> some View {
@@ -223,6 +137,28 @@ struct SettingInputSection<VerboseHint: View>: View {
         verboseHint: VerboseHint,
         miniHintColor: Color = .secondary
     ) -> some View {
+        SettingHintRow(
+            miniHint: miniHint,
+            shouldDisplayHint: shouldDisplayHint,
+            selectedVerboseHint: $selectedVerboseHint,
+            verboseHint: verboseHint,
+            label: label,
+            miniHintColor: miniHintColor
+        )
+    }
+}
+
+/// The mini-hint text with a help button that presents the verbose hint, extracted from
+/// `SettingInputSection` so custom sections can offer the same help affordance.
+struct SettingHintRow<VerboseHint: View>: View {
+    let miniHint: String
+    @Binding var shouldDisplayHint: Bool
+    @Binding var selectedVerboseHint: (any View)?
+    let verboseHint: VerboseHint
+    let label: String
+    var miniHintColor: Color = .secondary
+
+    var body: some View {
         HStack(alignment: .center) {
             Text(miniHint)
                 .font(.footnote)
@@ -232,8 +168,8 @@ struct SettingInputSection<VerboseHint: View>: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer()
             Button(action: {
-                shouldDisplayHint.wrappedValue.toggle()
-                selectedVerboseHint = shouldDisplayHint.wrappedValue ? verboseHint : nil
+                shouldDisplayHint.toggle()
+                selectedVerboseHint = shouldDisplayHint ? verboseHint : nil
             }) {
                 HStack {
                     Image(systemName: "questionmark.circle")
@@ -242,5 +178,123 @@ struct SettingInputSection<VerboseHint: View>: View {
             .buttonStyle(BorderlessButtonStyle())
             .accessibilityLabel(Text("More information about \(label)"))
         }.padding(.vertical)
+    }
+}
+
+/// A decimal setting row with an inline wheel picker, extracted from `SettingInputSection` so
+/// several rows can be grouped in a single custom `Section`.
+struct PickerSettingRow: View {
+    let label: String
+    @Binding var decimalValue: Decimal
+    let setting: PickerSetting
+    var units: GlucoseUnits
+    /// When nil the row owns its picker-visibility state; pass a binding to control it from outside.
+    var displayPicker: Binding<Bool>?
+    var isChanged: Bool = false
+    var onReset: (() -> Void)? = nil
+
+    @State private var ownDisplayPicker = false
+    @ObservedObject private var pickerSettingsProvider = PickerSettingsProvider.shared
+
+    private var isPickerShown: Binding<Bool> {
+        displayPicker ?? $ownDisplayPicker
+    }
+
+    var body: some View {
+        VStack {
+            HStack {
+                Text(label)
+                    .foregroundColor(isChanged ? .accentColor : .primary)
+                Spacer()
+                if isChanged, let onReset = onReset {
+                    Button(action: onReset) {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundColor(.secondary)
+                    }
+                    .buttonStyle(BorderlessButtonStyle())
+                }
+                displayText(for: setting, decimalValue: decimalValue)
+                    .foregroundColor(!isPickerShown.wrappedValue ? .primary : .accentColor)
+            }
+            .padding(.top)
+            // whole row is the tap target and reads as one element: "label, value, button"
+            .contentShape(Rectangle())
+            .onTapGesture {
+                isPickerShown.wrappedValue.toggle()
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(label))
+            .accessibilityValue(Text(accessibilityValueString(for: setting, decimalValue: decimalValue)))
+            .accessibilityHint(Text(
+                isPickerShown.wrappedValue
+                    ? String(localized: "Closes the value picker", comment: "Accessibility hint")
+                    : String(localized: "Opens a picker to change the value", comment: "Accessibility hint")
+            ))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { isPickerShown.wrappedValue.toggle() }
+
+            if isPickerShown.wrappedValue {
+                Picker(selection: $decimalValue, label: Text(label)) {
+                    ForEach(pickerSettingsProvider.generatePickerValues(from: setting, units: units), id: \.self) { value in
+                        displayText(for: setting, decimalValue: value).tag(value)
+                    }
+                }
+                .pickerStyle(WheelPickerStyle())
+                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    private func displayText(for setting: PickerSetting, decimalValue: Decimal) -> Text {
+        Text(displayString(for: setting, decimalValue: decimalValue))
+    }
+
+    /// The value + unit as a plain string, for the visible label and the
+    /// row's `accessibilityValue` (so VoiceOver announces the value + unit).
+    private func displayString(for setting: PickerSetting, decimalValue: Decimal) -> String {
+        switch setting.type {
+        case .glucose:
+            return decimalValue.formatted(withUnits: units)
+        case .factor:
+            return decimalValue.formatted(.wholePercent)
+        case .factorRaw:
+            return "\(decimalValue)"
+        case .insulinUnit:
+            return "\(decimalValue.formatted(.insulin)) \(String(localized: "U", comment: "Insulin unit abbreviation"))"
+        case .insulinUnitPerHour:
+            return "\(decimalValue.formatted(.insulin)) \(String(localized: "U/hr", comment: "Insulin unit per hour abbreviation"))"
+        case .gram:
+            return "\(decimalValue) \(String(localized: "g", comment: "Gram abbreviation"))"
+        case .minute:
+            return "\(decimalValue) \(String(localized: "min", comment: "Minutes abbreviation"))"
+        case .hour:
+            return "\(decimalValue) \(String(localized: "hr", comment: "Hours abbreviation"))"
+        case .percent:
+            return "\(decimalValue) \(String(localized: "%", comment: "Percentage symbol"))"
+        }
+    }
+
+    /// Same value as `displayString` but with the unit spelled out for VoiceOver.
+    private func accessibilityValueString(for setting: PickerSetting, decimalValue: Decimal) -> String {
+        switch setting.type {
+        case .glucose:
+            return decimalValue.formatted(for: units) + " " + units.spokenValue
+        case .factor:
+            return decimalValue.formatted(.wholePercent)
+        case .factorRaw:
+            return "\(decimalValue)"
+        case .insulinUnit:
+            return "\(decimalValue.formatted(.insulin)) \(UnitSpelling.spoken("U"))"
+        case .insulinUnitPerHour:
+            return "\(decimalValue.formatted(.insulin)) \(UnitSpelling.spoken("U/hr"))"
+        case .gram:
+            return "\(decimalValue) \(UnitSpelling.spoken("g"))"
+        case .minute:
+            return "\(decimalValue) \(UnitSpelling.spoken("min"))"
+        case .hour:
+            return "\(decimalValue) \(UnitSpelling.spoken("hr"))"
+        case .percent:
+            return "\(decimalValue) \(UnitSpelling.spoken("%"))"
+        }
     }
 }
