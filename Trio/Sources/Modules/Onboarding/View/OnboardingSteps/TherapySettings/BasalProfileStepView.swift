@@ -64,10 +64,9 @@ struct BasalProfileStepView: View {
                                 Spacer()
 
                                 HStack {
-                                    // 30-minute slots: rate × 0.5 h resolves the total to half a basal step
                                     Text(
                                         state.totalDailyBasal()
-                                            .formatted(.insulin(increment: state.basalRatePickerSetting.step / 2))
+                                            .formatted(.dailyBasalTotal(basalIncrement: state.basalRatePickerSetting.step))
                                     )
                                     Text("U/day")
                                         .foregroundStyle(Color.secondary)

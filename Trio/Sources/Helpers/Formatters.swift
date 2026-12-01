@@ -219,8 +219,26 @@ extension FormatStyle where Self == Decimal.FormatStyle {
         insulin(fractionDigits: ([increment] + otherIncrements).map { Decimal.maxFractionDigits(for: $0) }.max() ?? 0)
     }
 
+    /// Daily basal total over 30-minute slots: rate × 0.5 h is quantized to half the basal step,
+    /// so 0.0025 U/h shows "0.00125" instead of being cut to the step's own digits.
+    static func dailyBasalTotal(basalIncrement: Decimal) -> Self {
+        let halfStep = basalIncrement / 2
+        return insulin(fractionDigits: max(Decimal.maxFractionDigits(for: halfStep), halfStep.decimalScale))
+    }
+
     static func insulin(fractionDigits: Int) -> Self {
         .number.precision(.fractionLength(0 ... fractionDigits)).rounded(rule: .toNearestOrAwayFromZero)
+    }
+}
+
+private extension Decimal {
+    /// Fewest fraction digits that represent the value exactly: 0.00125 → 5, 0.0500 → 2.
+    var decimalScale: Int {
+        var scale = max(-exponent, 0)
+        while scale > 0, precisionRounded(scale: scale - 1) == self {
+            scale -= 1
+        }
+        return scale
     }
 }
 

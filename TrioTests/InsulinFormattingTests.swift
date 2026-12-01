@@ -54,4 +54,39 @@ import Testing
         )
         #expect(format(Decimal(string: value)!, style).english == value)
     }
+
+    /// Mirrors the editor's slot math: a 30-minute slot contributes rate × 0.5 h.
+    private func dailyTotal(_ slots: [(rate: String, minutes: Int)]) -> Decimal {
+        slots.reduce(Decimal(0)) { $0 + Decimal(string: $1.rate)! * Decimal($1.minutes) / 60 }
+    }
+
+    @Test("Daily basal total over 30-minute slots shows exactly", arguments: [
+        ("0.0025", "0.00125"), ("0.0125", "0.00625")
+    ]) func halfStepDailyTotal(basalIncrement: String, expected: String) {
+        let total = dailyTotal([(basalIncrement, 30), ("0", 30)])
+        #expect(total == Decimal(string: expected)!)
+        let formatted = format(total, .dailyBasalTotal(basalIncrement: Decimal(string: basalIncrement)!))
+        #expect(formatted.english == expected)
+        #expect(formatted.german == expected.replacing(".", with: ","))
+        #expect(Decimal(string: formatted.english, locale: english) == total)
+        #expect(Decimal(string: formatted.german, locale: german) == total)
+    }
+
+    @Test("Daily basal total stays distinguishable from its rounded neighbour", arguments: [
+        ("0.0025", "0.00125", "0.0013"), ("0.0125", "0.00625", "0.0063")
+    ]) func halfStepAdjacentValues(basalIncrement: String, total: String, neighbour: String) {
+        let style = Decimal.FormatStyle.dailyBasalTotal(basalIncrement: Decimal(string: basalIncrement)!)
+        #expect(format(Decimal(string: total)!, style) != format(Decimal(string: neighbour)!, style))
+        #expect(format(Decimal(string: neighbour)!, style).english == neighbour)
+    }
+
+    @Test("Daily basal total keeps the digits of coarser pump steps", arguments: [
+        ("0.1", "24.35"), ("0.05", "12.025"), ("0.025", "0.0125"), ("0.01", "0.005"),
+        ("0.005", "0.0025"), ("0.001", "0.0005"), ("0.1", "24")
+    ]) func dailyTotalOnSupportedSteps(basalIncrement: String, value: String) {
+        let increment = Decimal(string: basalIncrement)!
+        let total = Decimal(string: value)!
+        #expect(format(total, .dailyBasalTotal(basalIncrement: increment)) == format(total, .insulin(increment: increment / 2)))
+        #expect(format(total, .dailyBasalTotal(basalIncrement: increment)).english == value)
+    }
 }

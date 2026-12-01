@@ -160,8 +160,7 @@ extension BasalProfileEditor {
                     Spacer()
 
                     HStack {
-                        // 30-minute slots: rate × 0.5 h resolves the total to half a basal step
-                        Text(state.total.formatted(.insulin(increment: state.basalIncrement / 2)))
+                        Text(state.total.formatted(.dailyBasalTotal(basalIncrement: state.basalIncrement)))
                         Text("U/day")
                             .foregroundStyle(Color.secondary)
                     }
