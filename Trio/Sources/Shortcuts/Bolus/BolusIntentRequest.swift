@@ -18,7 +18,8 @@ final class BolusIntentRequest: BaseIntentsRequest {
             if case let .rejected(reason) = validation {
                 return reason.shortcutMessage(
                     requestedAmount: requestedAmount,
-                    pumpMaxBolus: settingsManager.pumpSettings.maxBolus
+                    pumpMaxBolus: settingsManager.pumpSettings.maxBolus,
+                    bolusIncrement: settingsManager.preferences.bolusIncrement
                 )
             }
 
@@ -37,7 +38,7 @@ final class BolusIntentRequest: BaseIntentsRequest {
         if Decimal(bolusAmount) > maxExternal {
             return String(
                 localized:
-                "The external bolus cannot be larger than 3 x the pump setting max bolus (\(settingsManager.pumpSettings.maxBolus.description))."
+                "The external bolus cannot be larger than 3 x the pump setting max bolus (\(settingsManager.pumpSettings.maxBolus.formatted(.insulin(increment: settingsManager.preferences.bolusIncrement))))."
             )
         } else {
             bolusQuantity = apsManager.roundBolus(amount: Decimal(bolusAmount))
@@ -54,12 +55,12 @@ final class BolusIntentRequest: BaseIntentsRequest {
 }
 
 private extension BolusSafetyRejection {
-    func shortcutMessage(requestedAmount: Decimal, pumpMaxBolus: Decimal) -> String {
+    func shortcutMessage(requestedAmount: Decimal, pumpMaxBolus: Decimal, bolusIncrement: Decimal) -> String {
         switch self {
         case .exceedsMaxBolus:
             return String(
                 localized:
-                "The bolus cannot be larger than the pump setting max bolus (\(pumpMaxBolus.description))."
+                "The bolus cannot be larger than the pump setting max bolus (\(pumpMaxBolus.formatted(.insulin(increment: bolusIncrement))))."
             )
         case .iobUnavailable:
             return String(

@@ -10,7 +10,8 @@ protocol CarbsObserver {
 
 protocol CarbsStorage {
     var updatePublisher: AnyPublisher<Void, Never> { get }
-    func storeCarbs(_ carbs: [CarbsEntry], areFetchedFromRemote: Bool) async throws
+    /// Remote entries' Nightscout `_id`s are recorded for `nightscoutSiteURL`, the site they were fetched from.
+    func storeCarbs(_ carbs: [CarbsEntry], areFetchedFromRemote: Bool, nightscoutSiteURL: String?) async throws
     /// Stores one locally entered carb row without fat/protein equivalents and, unlike `storeCarbs`,
     /// throws when Core Data fails to save it. `authorize` runs inside the save transaction before
     /// the row is inserted; whatever it throws is rethrown with nothing written.
@@ -28,6 +29,12 @@ protocol CarbsStorage {
     func getCarbsNotYetUploadedToTidepool() async throws -> [CarbsEntry]
     /// Resolves a meal root by its own `id` or by the family's `fpuID`, which is the Nightscout `id` of every carb equivalent.
     func fetchMealRoot(handle: UUID) async throws -> (objectID: NSManagedObjectID, snapshot: MealSnapshot)?
+}
+
+extension CarbsStorage {
+    func storeCarbs(_ carbs: [CarbsEntry], areFetchedFromRemote: Bool) async throws {
+        try await storeCarbs(carbs, areFetchedFromRemote: areFetchedFromRemote, nightscoutSiteURL: nil)
+    }
 }
 
 enum CarbsStorageError: Error, Equatable {
@@ -55,7 +62,7 @@ final class BaseCarbsStorage: CarbsStorage, Injectable {
         injectServices(resolver)
     }
 
-    func storeCarbs(_ entries: [CarbsEntry], areFetchedFromRemote: Bool) async throws {
+    func storeCarbs(_ entries: [CarbsEntry], areFetchedFromRemote: Bool, nightscoutSiteURL: String?) async throws {
         var entriesToStore = entries
 
         if areFetchedFromRemote {
@@ -84,8 +91,16 @@ final class BaseCarbsStorage: CarbsStorage, Injectable {
             entriesToStore.append(additionalEntry)
         }
 
-        await saveCarbsToCoreData(entries: entriesToStore, areFetchedFromRemote: areFetchedFromRemote)
-        await saveCarbEquivalents(entries: entriesToStore, areFetchedFromRemote: areFetchedFromRemote)
+        await saveCarbsToCoreData(
+            entries: entriesToStore,
+            areFetchedFromRemote: areFetchedFromRemote,
+            nightscoutSiteURL: nightscoutSiteURL
+        )
+        await saveCarbEquivalents(
+            entries: entriesToStore,
+            areFetchedFromRemote: areFetchedFromRemote,
+            nightscoutSiteURL: nightscoutSiteURL
+        )
     }
 
     private func filterRemoteEntries(entries: [CarbsEntry]) async throws -> [CarbsEntry] {
@@ -221,7 +236,7 @@ final class BaseCarbsStorage: CarbsStorage, Injectable {
         return (futureCarbArray, carbEquivalents)
     }
 
-    private func saveCarbEquivalents(entries: [CarbsEntry], areFetchedFromRemote: Bool) async {
+    private func saveCarbEquivalents(entries: [CarbsEntry], areFetchedFromRemote: Bool, nightscoutSiteURL: String?) async {
         guard let lastEntry = entries.last else { return }
 
         if let fat = lastEntry.fat, let protein = lastEntry.protein, fat > 0 || protein > 0 {
@@ -235,19 +250,25 @@ final class BaseCarbsStorage: CarbsStorage, Injectable {
 
             if carbEquivalentCount > 0 {
                 await saveFPUToCoreDataAsBatchInsert(entries: futureCarbEquivalents, areFetchedFromRemote: areFetchedFromRemote)
+
+                // Equivalents of a downloaded meal are known to Nightscout through the meal's `_id`.
+                if areFetchedFromRemote, let objectId = lastEntry.id {
+                    let localIds = futureCarbEquivalents.compactMap(\.id) + [futureCarbEquivalents.first?.fpuID].compactMap { $0 }
+                    NightscoutObjectIdStore.shared.record(localIds.map { ($0, objectId) }, fromSite: nightscoutSiteURL)
+                }
             }
         }
     }
 
     func storeVerifiedCarbs(_ entry: CarbsEntry, authorize: @escaping () throws -> Void) async throws {
-        try await insertCarbEntry(entry, areFetchedFromRemote: false, authorize: authorize)
+        try await insertCarbEntry(entry, areFetchedFromRemote: false, nightscoutSiteURL: nil, authorize: authorize)
     }
 
-    private func saveCarbsToCoreData(entries: [CarbsEntry], areFetchedFromRemote: Bool) async {
+    private func saveCarbsToCoreData(entries: [CarbsEntry], areFetchedFromRemote: Bool, nightscoutSiteURL: String?) async {
         guard let entry = entries.last else { return }
 
         do {
-            try await insertCarbEntry(entry, areFetchedFromRemote: areFetchedFromRemote)
+            try await insertCarbEntry(entry, areFetchedFromRemote: areFetchedFromRemote, nightscoutSiteURL: nightscoutSiteURL)
         } catch {
             warning(.storage, "Storing carb entry failed", error: error)
         }
@@ -256,13 +277,19 @@ final class BaseCarbsStorage: CarbsStorage, Injectable {
     private func insertCarbEntry(
         _ entry: CarbsEntry,
         areFetchedFromRemote: Bool,
+        nightscoutSiteURL: String?,
         authorize: (() throws -> Void)? = nil
     ) async throws {
         let context = makeContext()
         context.name = "saveCarbsToCoreData"
         try await context.perform {
             try authorize?()
-            self.insertCarbEntry(entry, into: context, areFetchedFromRemote: areFetchedFromRemote)
+            self.insertCarbEntry(
+                entry,
+                into: context,
+                areFetchedFromRemote: areFetchedFromRemote,
+                nightscoutSiteURL: nightscoutSiteURL
+            )
 
             guard context.hasChanges else { return }
             do {
@@ -277,7 +304,12 @@ final class BaseCarbsStorage: CarbsStorage, Injectable {
     }
 
     /// Inserts a meal root row into `context` without saving, so callers decide when to commit.
-    private func insertCarbEntry(_ entry: CarbsEntry, into context: NSManagedObjectContext, areFetchedFromRemote: Bool) {
+    private func insertCarbEntry(
+        _ entry: CarbsEntry,
+        into context: NSManagedObjectContext,
+        areFetchedFromRemote: Bool,
+        nightscoutSiteURL: String? = nil
+    ) {
         let newItem = CarbEntryStored(context: context)
         newItem.date = entry.actualDate ?? entry.createdAt
         newItem.carbs = Double(truncating: NSDecimalNumber(decimal: entry.carbs))
@@ -293,6 +325,10 @@ final class BaseCarbsStorage: CarbsStorage, Injectable {
 
         if entry.fat != nil, entry.protein != nil, let fpuId = entry.fpuID {
             newItem.fpuID = UUID(uuidString: fpuId)
+        }
+
+        if areFetchedFromRemote, let localId = newItem.id?.uuidString, let objectId = entry.id {
+            NightscoutObjectIdStore.shared.record([(localId, objectId)], fromSite: nightscoutSiteURL)
         }
     }
 

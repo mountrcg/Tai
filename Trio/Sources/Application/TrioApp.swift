@@ -85,6 +85,7 @@ extension Notification.Name {
         }
         _ = resolver.resolve(IOBService.self)!
         _ = resolver.resolve(ProfileScheduleFirer.self)!
+        _ = resolver.resolve(MealTimeReminderService.self)!
         PickerSettingsProvider.shared.configure(resolver: resolver)
         _ = resolver.resolve(GlucoseAlertCoordinator.self)!
         _ = resolver.resolve(NotLoopingMonitor.self)!

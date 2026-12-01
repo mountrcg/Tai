@@ -158,6 +158,8 @@ final class StubBolusSafetyValidator: BolusSafetyValidator {
         return lock.withLock { results.isEmpty ? result : results.removeFirst() }
     }
 
+    func validateLimits(bolusAmount _: Decimal) -> BolusSafetyResult { .allowed }
+
     func fetchTotalRecentBolusAmount(since _: Date) async throws -> Decimal { 0 }
 }
 
@@ -349,9 +351,9 @@ final class SpyAPSManager: APSManager, @unchecked Sendable {
     var bolusRequests: [Double] { lock.withLock { amounts } }
     var bolusSucceeds = true
 
-    func enactBolus(amount: Double, isSMB _: Bool, callback: ((Bool, String) -> Void)?) async {
+    func enactBolus(amount: Double, isSMB _: Bool, completion: ((BolusEnactmentResult) -> Void)?) async {
         lock.withLock { amounts.append(amount) }
-        callback?(bolusSucceeds, "")
+        completion?(bolusSucceeds ? .enacted(message: "") : .failed(message: "", error: nil))
     }
 
     func heartbeat(date _: Date) {}

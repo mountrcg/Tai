@@ -111,4 +111,13 @@ import Testing
         )
         #expect(BolusSafetyEvaluator.evaluate(bolusAmount: 2, inputs: inputs) == .allowed)
     }
+
+    @Test("Recent-bolus window widens to the lookback start but never narrows") func testRecentBolusWindowStart() {
+        let now = Date()
+        let standard = now.addingTimeInterval(-6 * 60)
+        let older = now.addingTimeInterval(-20 * 60)
+        #expect(BolusSafetyEvaluator.recentBolusWindowStart(lookbackStart: nil, now: now) == standard)
+        #expect(BolusSafetyEvaluator.recentBolusWindowStart(lookbackStart: now.addingTimeInterval(-60), now: now) == standard)
+        #expect(BolusSafetyEvaluator.recentBolusWindowStart(lookbackStart: older, now: now) == older)
+    }
 }

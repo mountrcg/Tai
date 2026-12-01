@@ -120,10 +120,10 @@ struct DeliveryLimitsStepView: View {
     private func displayString(for substep: DeliveryLimitSubstep, decimalValue: Decimal) -> String {
         switch substep {
         case .maxBasal:
-            return "\(decimalValue) \(String(localized: "U/hr", comment: "Insulin unit per hour abbreviation"))"
+            return "\(decimalValue.formatted(maxBasalFormat)) \(String(localized: "U/hr", comment: "Insulin unit per hour abbreviation"))"
         case .maxBolus,
              .maxIOB:
-            return "\(decimalValue) \(String(localized: "U", comment: "Insulin unit abbreviation"))"
+            return "\(decimalValue.formatted(bolusLimitFormat(for: substep))) \(String(localized: "U", comment: "Insulin unit abbreviation"))"
         case .maxCOB:
             return "\(decimalValue) \(String(localized: "g", comment: "Gram abbreviation"))"
         case .minimumSafetyThreshold:
@@ -131,14 +131,23 @@ struct DeliveryLimitsStepView: View {
         }
     }
 
+    private var maxBasalFormat: Decimal.FormatStyle {
+        .insulin(increment: state.basalRatePickerSetting.step, settingsProvider.settings.maxBasal.step)
+    }
+
+    private func bolusLimitFormat(for substep: DeliveryLimitSubstep) -> Decimal.FormatStyle {
+        let setting = substep == .maxIOB ? settingsProvider.settings.maxIOB : settingsProvider.settings.maxBolus
+        return .insulin(increment: settingsProvider.preferences.bolusIncrement, setting.step)
+    }
+
     /// Same value as `displayString` but with the unit spelled out for VoiceOver.
     private func accessibilityValueString(for substep: DeliveryLimitSubstep, decimalValue: Decimal) -> String {
         switch substep {
         case .maxBasal:
-            return "\(decimalValue) \(UnitSpelling.spoken("U/hr"))"
+            return "\(decimalValue.formatted(maxBasalFormat)) \(UnitSpelling.spoken("U/hr"))"
         case .maxBolus,
              .maxIOB:
-            return "\(decimalValue) \(UnitSpelling.spoken("U"))"
+            return "\(decimalValue.formatted(bolusLimitFormat(for: substep))) \(UnitSpelling.spoken("U"))"
         case .maxCOB:
             return "\(decimalValue) \(UnitSpelling.spoken("g"))"
         case .minimumSafetyThreshold:
