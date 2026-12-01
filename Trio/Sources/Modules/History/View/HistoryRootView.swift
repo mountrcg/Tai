@@ -282,7 +282,7 @@ extension History {
                 }
                 .glassActionSheet(
                     Text(deletionTarget?.title(units: state.units) ?? ""),
-                    message: deletionTarget.map { Text($0.message(units: state.units)) },
+                    message: deletionTarget.map { Text($0.message(units: state.units, bolusIncrement: state.bolusIncrement)) },
                     isPresented: Binding(
                         get: { deletionTarget != nil },
                         set: { if !$0 { deletionTarget = nil } }

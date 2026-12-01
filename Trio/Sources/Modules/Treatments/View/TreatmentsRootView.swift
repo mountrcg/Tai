@@ -48,6 +48,11 @@ extension Treatments {
             return formatter
         }
 
+        /// The entered amount is not snapped to the pump step yet, so keep every digit the bolus field accepts.
+        private var amountFormat: Decimal.FormatStyle {
+            .insulin(fractionDigits: max(Decimal.maxFractionDigits(for: state.bolusIncrement), formatter.maximumFractionDigits))
+        }
+
         private var bolusProgressFormatter: NumberFormatter {
             Formatter.bolusProgressFormatter(for: state.settingsManager.preferences.bolusIncrement)
         }
@@ -352,7 +357,7 @@ extension Treatments {
                     state.amount = state.insulinCalculated
                 } label: {
                     HStack {
-                        Text(state.insulinCalculated.formatted(.insulin))
+                        Text(state.insulinCalculated.formatted(.insulin(increment: state.bolusIncrement)))
 
                         Text(
                             String(
@@ -367,7 +372,7 @@ extension Treatments {
                 .buttonStyle(.bordered).padding(.trailing, -10)
                 .accessibilityLabel(Text(
                     "Use recommended bolus, "
-                        + state.insulinCalculated.formatted(.insulin)
+                        + state.insulinCalculated.formatted(.insulin(increment: state.bolusIncrement))
                         + " " + String(localized: "units", comment: "Insulin units, spoken")
                 ))
                 .accessibilityHint(Text("Copies the recommended amount into the bolus field"))
@@ -664,7 +669,7 @@ extension Treatments {
                     .shadow(radius: 3)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                     .glassActionSheet(
-                        Text(bolusWarning.warningMessage + " Bolus \(state.amount.formatted(.insulin)) U?"),
+                        Text(bolusWarning.warningMessage + " Bolus \(state.amount.formatted(amountFormat)) U?"),
                         isPresented: $showConfirmDialogForBolusing,
                         actions: [
                             GlassSheetAction(
@@ -753,9 +758,9 @@ extension Treatments {
 
         private var taskButtonLabel: some View {
             if pumpBolusLimitExceeded {
-                return Text("Max Bolus of \(state.maxBolus.formatted(.insulin)) U Exceeded")
+                return Text("Max Bolus of \(state.maxBolus.formatted(.insulin(increment: state.bolusIncrement))) U Exceeded")
             } else if externalBolusLimitExceeded {
-                return Text("Max External Bolus of \(state.maxExternal.formatted(.insulin)) U Exceeded")
+                return Text("Max External Bolus of \(state.maxExternal.formatted(.insulin(increment: state.bolusIncrement))) U Exceeded")
             } else if carbLimitExceeded {
                 return Text("Max Carbs of \(state.maxCarbs.description) g Exceeded")
             } else if fatLimitExceeded {

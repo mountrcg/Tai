@@ -4,6 +4,7 @@ import SwiftUI
 struct QuickPickTreatmentsView: View {
     let bolusSuggestions: [Decimal]
     let carbSuggestions: [Decimal]
+    let bolusIncrement: Decimal
     let onEnact: (_ bolusAmount: Decimal?, _ carbAmount: Decimal?) async -> Home.QuickPickTreatmentOutcome
     @Binding var isPresented: Bool
 
@@ -48,7 +49,7 @@ struct QuickPickTreatmentsView: View {
                             amounts: displayedBolusSuggestions,
                             selected: selectedBolusAmount,
                             accentColor: Color.accentColor,
-                            format: .insulin,
+                            format: .insulin(increment: bolusIncrement),
                             unit: bolusUnitLabel,
                             unitSpoken: String(localized: "units", comment: "Accessibility: insulin unit spoken"),
                             select: toggleBolusSelection

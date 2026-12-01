@@ -260,9 +260,9 @@ struct PickerSettingRow: View {
         case .factorRaw:
             return "\(decimalValue)"
         case .insulinUnit:
-            return "\(decimalValue.formatted(.insulin)) \(String(localized: "U", comment: "Insulin unit abbreviation"))"
+            return "\(decimalValue.formatted(insulinFormat(for: setting))) \(String(localized: "U", comment: "Insulin unit abbreviation"))"
         case .insulinUnitPerHour:
-            return "\(decimalValue.formatted(.insulin)) \(String(localized: "U/hr", comment: "Insulin unit per hour abbreviation"))"
+            return "\(decimalValue.formatted(insulinFormat(for: setting))) \(String(localized: "U/hr", comment: "Insulin unit per hour abbreviation"))"
         case .gram:
             return "\(decimalValue) \(String(localized: "g", comment: "Gram abbreviation"))"
         case .minute:
@@ -272,6 +272,13 @@ struct PickerSettingRow: View {
         case .percent:
             return "\(decimalValue) \(String(localized: "%", comment: "Percentage symbol"))"
         }
+    }
+
+    /// Limits bound the pump step of their quantity; picker steps such as 0.25 can still be finer than it.
+    private func insulinFormat(for setting: PickerSetting) -> Decimal.FormatStyle {
+        let preferences = pickerSettingsProvider.preferences
+        let pumpIncrement = setting.type == .insulinUnitPerHour ? preferences.basalIncrement : preferences.bolusIncrement
+        return .insulin(increment: pumpIncrement, setting.step)
     }
 
     /// Same value as `displayString` but with the unit spelled out for VoiceOver.
@@ -284,9 +291,9 @@ struct PickerSettingRow: View {
         case .factorRaw:
             return "\(decimalValue)"
         case .insulinUnit:
-            return "\(decimalValue.formatted(.insulin)) \(UnitSpelling.spoken("U"))"
+            return "\(decimalValue.formatted(insulinFormat(for: setting))) \(UnitSpelling.spoken("U"))"
         case .insulinUnitPerHour:
-            return "\(decimalValue.formatted(.insulin)) \(UnitSpelling.spoken("U/hr"))"
+            return "\(decimalValue.formatted(insulinFormat(for: setting))) \(UnitSpelling.spoken("U/hr"))"
         case .gram:
             return "\(decimalValue) \(UnitSpelling.spoken("g"))"
         case .minute:

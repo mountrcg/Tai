@@ -47,6 +47,7 @@ extension Treatments {
         var isAwaitingDeterminationResult: Bool = false
         var carbRatio: Decimal = 0
         var bolusIncrement: Decimal = 0.1
+        var basalIncrement: Decimal = 0.05
 
         var addButtonPressed: Bool = false
 
@@ -362,6 +363,7 @@ extension Treatments {
         @MainActor private func setupSettings() async {
             units = settingsManager.settings.units
             bolusIncrement = settingsManager.preferences.bolusIncrement
+            basalIncrement = settingsManager.preferences.basalIncrement
             fraction = settings.settings.overrideFactor
             dosingMode = settings.settings.dosingMode
             fattyMeals = settings.settings.fattyMeals

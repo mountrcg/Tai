@@ -35,7 +35,7 @@ extension History {
             }
         }
 
-        func message(units: GlucoseUnits) -> String {
+        func message(units: GlucoseUnits, bolusIncrement: Decimal) -> String {
             switch self {
             case let .glucose(glucose):
                 let glucoseToDisplay = Decimal(glucose.glucose).formatted(for: units)
@@ -44,7 +44,7 @@ extension History {
             case let .insulin(pumpEvent):
                 var text = (pumpEvent.timestamp ?? Date()).formatted(.timeOfDay)
                     + ", "
-                    + (pumpEvent.bolus?.amount?.decimalValue ?? 0).formatted(.insulin)
+                    + (pumpEvent.bolus?.amount?.decimalValue ?? 0).formatted(.insulin(increment: bolusIncrement))
                     + String(localized: " U", comment: "Insulin unit")
                 if let bolus = pumpEvent.bolus, bolus.isSMB {
                     text += String(localized: " SMB", comment: "Super Micro Bolus indicator in delete alert")

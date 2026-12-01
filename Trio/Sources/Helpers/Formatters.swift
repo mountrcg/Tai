@@ -213,8 +213,15 @@ extension Decimal {
 }
 
 extension FormatStyle where Self == Decimal.FormatStyle {
-    /// Insulin amounts, exact to the smallest pump step: 0.025 → "0.025", 2 → "2".
-    static var insulin: Self { .number.precision(.fractionLength(0 ... 3)).rounded(rule: .toNearestOrAwayFromZero) }
+    /// Insulin to the digits of the finest step it is quantized to, as `Formatter.insulinFormatterToIncrement(for:)`:
+    /// 0.0025 at a 0.0025 step → "0.0025", 2 → "2".
+    static func insulin(increment: Decimal, _ otherIncrements: Decimal...) -> Self {
+        insulin(fractionDigits: ([increment] + otherIncrements).map { Decimal.maxFractionDigits(for: $0) }.max() ?? 0)
+    }
+
+    static func insulin(fractionDigits: Int) -> Self {
+        .number.precision(.fractionLength(0 ... fractionDigits)).rounded(rule: .toNearestOrAwayFromZero)
+    }
 }
 
 extension JSONDecoder.DateDecodingStrategy {
