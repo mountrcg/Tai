@@ -102,12 +102,15 @@ enum DeterminationGenerator {
         var determination = try determineBasalUnrounded(
             profile: profile,
             preferences: preferences,
+            units: units,
             currentTemp: currentTemp,
             iobData: iobData,
             mealData: mealData,
             autosensData: autosensData,
             glucoseStatus: glucoseStatus,
+            pumpHistory: pumpHistory,
             microBolusAllowed: microBolusAllowed,
+            autoISFStatus: autoISFStatus,
             trioCustomOrefVariables: trioCustomOrefVariables,
             currentTime: currentTime
         )
@@ -122,12 +125,15 @@ enum DeterminationGenerator {
     private static func determineBasalUnrounded(
         profile: Profile,
         preferences: Preferences,
+        units: GlucoseUnits,
         currentTemp: TempBasal,
         iobData: [IobResult],
         mealData: ComputedCarbs,
         autosensData: Autosens,
         glucoseStatus: GlucoseStatus,
+        pumpHistory: [PumpHistoryEvent],
         microBolusAllowed: Bool,
+        autoISFStatus: AutoISFGlucoseStatus?,
         trioCustomOrefVariables: TrioCustomOrefVariables,
         currentTime: Date
     ) throws -> Determination? {

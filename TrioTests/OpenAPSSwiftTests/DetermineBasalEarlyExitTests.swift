@@ -429,12 +429,14 @@ import Testing
         let result = try DeterminationGenerator.determineBasal(
             profile: profile,
             preferences: preferences,
+            units: .mgdL,
             currentTemp: currentTemp,
             iobData: mutableIobData,
             mealData: mealData,
             autosensData: autosensData,
             glucoseStatus: glucoseStatus,
             microBolusAllowed: microBolusAllowed,
+            autoISFStatus: nil,
             trioCustomOrefVariables: trioCustomOrefVariables,
             currentTime: currentTime
         )
