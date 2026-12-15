@@ -450,6 +450,136 @@ import Testing
         }
     }
 
+    @Test("a fine concentration-scaled temp is kept on input and matched against history", arguments: [
+        0.0425, 0.0125
+    ]) func fineRateTempNotCancelled(unitsPerHour: Double) throws {
+        let (
+            profile,
+            preferences,
+            _,
+            iobData,
+            mealData,
+            autosensData,
+            glucoseStatus,
+            microBolusAllowed,
+            trioCustomOrefVariables,
+            currentTime
+        ) = createDefaultInputs()
+        let currentTemp = TempBasal(duration: 30, rate: Decimal(unitsPerHour), temp: .absolute, timestamp: currentTime)
+
+        let lastTempTime = currentTime.addingTimeInterval(-15 * 60)
+        var mutableIobData = iobData
+        mutableIobData[0].lastTemp = IobResult.LastTemp(
+            rate: Decimal(algorithmValue: (Decimal(unitsPerHour) as NSDecimalNumber).doubleValue),
+            timestamp: lastTempTime,
+            started_at: lastTempTime,
+            date: UInt64(lastTempTime.timeIntervalSince1970 * 1000),
+            duration: 30
+        )
+
+        let result = try DeterminationGenerator.determineBasal(
+            profile: profile,
+            preferences: preferences,
+            units: .mgdL,
+            currentTemp: currentTemp,
+            iobData: mutableIobData,
+            mealData: mealData,
+            autosensData: autosensData,
+            glucoseStatus: glucoseStatus,
+            microBolusAllowed: microBolusAllowed,
+            autoISFStatus: nil,
+            trioCustomOrefVariables: trioCustomOrefVariables,
+            currentTime: currentTime
+        )
+
+        let reason = try #require(result?.reason)
+        #expect(!reason.contains("canceling temp"))
+    }
+
+    @Test("a fine concentration-scaled temp is told apart from its milliunit neighbour", arguments: [
+        (0.0425, 0.043, "0.0425", "0.043"),
+        (0.0125, 0.013, "0.0125", "0.013")
+    ]) func fineRateMismatchCancelled(
+        currentRate: Double,
+        historyRate: Double,
+        currentText: String,
+        historyText: String
+    ) throws {
+        let (
+            profile,
+            preferences,
+            _,
+            iobData,
+            mealData,
+            autosensData,
+            glucoseStatus,
+            microBolusAllowed,
+            trioCustomOrefVariables,
+            currentTime
+        ) = createDefaultInputs()
+        let currentTemp = TempBasal(duration: 30, rate: Decimal(currentRate), temp: .absolute, timestamp: currentTime)
+
+        let lastTempTime = currentTime.addingTimeInterval(-15 * 60)
+        var mutableIobData = iobData
+        mutableIobData[0].lastTemp = IobResult.LastTemp(
+            rate: Decimal(algorithmValue: (Decimal(historyRate) as NSDecimalNumber).doubleValue),
+            timestamp: lastTempTime,
+            started_at: lastTempTime,
+            date: UInt64(lastTempTime.timeIntervalSince1970 * 1000),
+            duration: 30
+        )
+
+        let result = try DeterminationGenerator.determineBasal(
+            profile: profile,
+            preferences: preferences,
+            units: .mgdL,
+            currentTemp: currentTemp,
+            iobData: mutableIobData,
+            mealData: mealData,
+            autosensData: autosensData,
+            glucoseStatus: glucoseStatus,
+            microBolusAllowed: microBolusAllowed,
+            autoISFStatus: nil,
+            trioCustomOrefVariables: trioCustomOrefVariables,
+            currentTime: currentTime
+        )
+
+        #expect(result?.rate == 0)
+        #expect(
+            result?.reason ==
+                "Warning: currenttemp rate \(currentText) != lastTemp rate \(historyText) from pumphistory; canceling temp"
+        )
+    }
+
+    @Test("a fine concentration-scaled rate is emitted on the pump grid unrounded", arguments: [
+        (Decimal(425) / 10000, Decimal(10)),
+        (Decimal(125) / 10000, Decimal(2))
+    ]) func fineRateEmitted(basal: Decimal, dilution: Decimal) throws {
+        let inputs = createDefaultInputs()
+        var profile = inputs.profile
+        // U10 / U50 on a 0.025 U/hr pump
+        profile.supportedBasalRates = PumpRateTables.minimedGen23.map { $0 / dilution }
+        profile.currentBasal = basal
+        #expect(profile.supportedBasalRates.contains(basal))
+
+        let result = try DeterminationGenerator.determineBasal(
+            profile: profile,
+            preferences: inputs.preferences,
+            units: .mgdL,
+            currentTemp: inputs.currentTemp,
+            iobData: inputs.iobData,
+            mealData: inputs.mealData,
+            autosensData: inputs.autosensData,
+            glucoseStatus: inputs.glucoseStatus,
+            microBolusAllowed: inputs.microBolusAllowed,
+            autoISFStatus: nil,
+            trioCustomOrefVariables: inputs.trioCustomOrefVariables,
+            currentTime: inputs.currentTime
+        )
+
+        #expect(result?.rate == basal)
+    }
+
     @Test("should cancel temp if lastTemp from pumphistory ended long ago") func cancelTempOldLastTemp() throws {
         let (
             profile,

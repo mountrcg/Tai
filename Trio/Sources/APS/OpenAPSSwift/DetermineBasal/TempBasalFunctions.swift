@@ -12,12 +12,28 @@ enum TempBasalFunctionError: LocalizedError, Equatable {
 }
 
 enum TempBasalFunctions {
-    /// A basal rate in U/hr to the milliunit, with JS `Math.round`. Every rate a pump can deliver
-    /// is a multiple of 0.001 U/hr, so this only drops binary error: a pump's 0.57 reaches the
-    /// algorithm as `Decimal(0.57)`, 0.56999999999999998976, or back from storage through
-    /// `doubleValue` as 0.5700000000000001, and both come out as 0.57.
+    /// Drops the binary error a basal rate picks up on its way from the pump's `Double`: a pump's
+    /// 0.57 reaches the algorithm as 0.56999999999999998976 or, back from storage, as
+    /// 0.5700000000000001, and both come out as 0.57.
+    ///
+    /// Snaps to significant digits rather than a fixed scale, because a concentration-scaled grid
+    /// carries valid rates finer than a milliunit (0.0425 U/hr at U10 on a 0.025 pump).
     static func roundRate(_ rate: Decimal) -> Decimal {
-        rate.jsRounded(scale: 3)
+        guard rate != 0 else { return rate }
+        // 12 digits stays clear of the noise `Decimal(Double)` leaves at the 16th digit and far
+        // beyond any pump grid
+        let significantDigits = 12
+        var magnitude = 0
+        var scaled = abs(rate)
+        while scaled >= 10 {
+            scaled /= 10
+            magnitude += 1
+        }
+        while scaled < 1 {
+            scaled *= 10
+            magnitude -= 1
+        }
+        return rate.rounded(scale: significantDigits - 1 - magnitude)
     }
 
     /// Rounds a basal rate to the nearest rate the paired pump can deliver.

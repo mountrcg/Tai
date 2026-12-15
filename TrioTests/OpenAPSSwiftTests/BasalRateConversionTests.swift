@@ -7,7 +7,8 @@ import Testing
 /// `Double`, so as `Decimal`s they can differ in binary error alone. JS compared them as numbers
 /// parsed from the same value, so they matched; the algorithm now rounds both, and the rate it
 /// emits, through `TempBasalFunctions.roundRate`, or its currenttemp/lastTemp check cancels the
-/// temp once it is ten minutes old.
+/// temp once it is ten minutes old. The rounding must keep concentration-scaled rates finer than
+/// a milliunit.
 @Suite("Basal Rate Conversion Tests") struct BasalRateConversionTests {
     /// What `PumpHistoryStorage` keeps of a pump manager's rate.
     private func stored(_ unitsPerHour: Double) -> NSDecimalNumber {
@@ -53,6 +54,31 @@ import Testing
         #expect(changed.isEmpty, "rates changed by rounding: \(changed.prefix(20))")
     }
 
+    @Test("concentration-scaled rates finer than a milliunit survive rounding from every conversion", arguments: [
+        Decimal(425) / 10000, Decimal(125) / 10000, Decimal(25) / 10000, Decimal(575) / 10000
+    ]) func fineRatesSurvive(rate: Decimal) {
+        let unitsPerHour = Double(truncating: rate as NSNumber)
+        #expect(TempBasalFunctions.roundRate(rate) == rate)
+        #expect(TempBasalFunctions.roundRate(current(unitsPerHour)) == rate)
+        #expect(TempBasalFunctions.roundRate(fromHistory(unitsPerHour)) == rate)
+        #expect(TempBasalFunctions.roundRate(stored(unitsPerHour).decimalValue) == rate)
+    }
+
+    @Test("rounding leaves every concentration-scaled grid rate unchanged") func concentrationGridsUnchanged() {
+        let tables = [
+            PumpRateTables.dana,
+            PumpRateTables.omnipodEros,
+            PumpRateTables.flat,
+            PumpRateTables.minimedPre23,
+            PumpRateTables.minimedGen23
+        ]
+        let concentrations: [Decimal] = [Decimal(1) / 10, Decimal(1) / 2, 2]
+        let changed = tables.flatMap { table in
+            concentrations.flatMap { concentration in table.map { $0 * concentration } }
+        }.filter { TempBasalFunctions.roundRate($0) != $0 }
+        #expect(changed.isEmpty, "rates changed by rounding: \(changed.prefix(20))")
+    }
+
     @Test("the two conversions really do disagree before rounding") func lossyConversionRegression() {
         // pins why the algorithm rounds both sides, so the rounding isn't dropped as a no-op
         let disagreeing = (10 ... 1500).filter { hundredths in
@@ -81,6 +107,58 @@ import Testing
                 lastTempTarget: lastTemp,
                 currentTime: now
             ) == nil
+        )
+    }
+
+    @Test("a fine-rate temp whose two conversions differ in binary error is not cancelled", arguments: [
+        0.0425, 0.0125
+    ]) func noCancelOnFineRateConversionError(unitsPerHour: Double) {
+        let now = Date()
+        let started = now.addingTimeInterval(-15 * 60)
+        let currentTemp = TempBasal(duration: 15, rate: current(unitsPerHour), temp: .absolute, timestamp: now)
+        let lastTemp = IobResult.LastTemp(
+            rate: fromHistory(unitsPerHour),
+            timestamp: started,
+            started_at: started,
+            date: UInt64(started.timeIntervalSince1970 * 1000),
+            duration: 30
+        )
+
+        #expect(
+            DeterminationGenerator.checkCurrentTempBasalRateSafety(
+                currentTemp: currentTemp,
+                lastTempTarget: lastTemp,
+                currentTime: now
+            ) == nil
+        )
+    }
+
+    @Test("a fine rate and its milliunit neighbour are still a mismatch", arguments: [
+        (0.0425, 0.043, "0.0425", "0.043"),
+        (0.0125, 0.013, "0.0125", "0.013")
+    ]) func fineRateMismatchStillCancels(
+        currentRate: Double,
+        historyRate: Double,
+        currentText: String,
+        historyText: String
+    ) {
+        let now = Date()
+        let started = now.addingTimeInterval(-15 * 60)
+        let currentTemp = TempBasal(duration: 15, rate: current(currentRate), temp: .absolute, timestamp: now)
+        let lastTemp = IobResult.LastTemp(
+            rate: fromHistory(historyRate),
+            timestamp: started,
+            started_at: started,
+            date: UInt64(started.timeIntervalSince1970 * 1000),
+            duration: 30
+        )
+
+        #expect(
+            DeterminationGenerator.checkCurrentTempBasalRateSafety(
+                currentTemp: currentTemp,
+                lastTempTarget: lastTemp,
+                currentTime: now
+            ) == "Warning: currenttemp rate \(currentText) != lastTemp rate \(historyText) from pumphistory; canceling temp"
         )
     }
 
