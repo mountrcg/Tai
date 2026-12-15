@@ -62,6 +62,12 @@ import WidgetKit
     var bolusIncrement: Decimal = 0.05
     var confirmBolusFaster: Bool = false
 
+    /// Persisted so a relaunched watch app does not show restricted actions before the phone sends fresh state
+    var watchUsageMode: WatchUsageMode =
+        WatchUsageMode(rawValue: UserDefaults.standard.string(forKey: WatchMessageKeys.watchUsageMode) ?? "") ?? .companion {
+        didSet { UserDefaults.standard.set(watchUsageMode.rawValue, forKey: WatchMessageKeys.watchUsageMode) }
+    }
+
     var complicationCornerValue: WatchComplicationValue = WatchComplicationDefaults.cornerValue
     var complicationSecondaryValue: WatchComplicationValue = WatchComplicationDefaults.secondaryValue
     var complicationStaleMinutes: Int = WatchComplicationDefaults.staleMinutes
@@ -84,6 +90,7 @@ import WidgetKit
     var acknowledgementStatus: AcknowledgementStatus = .pending
     var acknowledgmentMessage: String = ""
     var shouldNavigateToRoot: Bool = true
+    var pendingBolusOverride: PendingBolusOverride?
     @ObservationIgnored private var acknowledgmentTimeoutWorkItem: DispatchWorkItem?
 
     /// Long enough for a pump to accept a bolus, short enough that the user isn't left guessing
@@ -150,6 +157,11 @@ import WidgetKit
     var deviceType = WatchSize.current
 
     /// Cached from the phone so the setting still applies while the phone is away.
+    /// Settings › Apple Watch › Watch Battery to Nightscout, as the phone last sent it.
+    var watchBatteryToNightscout: Bool = UserDefaults.standard.bool(forKey: WatchMessageKeys.watchBatteryToNightscout) {
+        didSet { UserDefaults.standard.set(watchBatteryToNightscout, forKey: WatchMessageKeys.watchBatteryToNightscout) }
+    }
+
     var useCriticalAlerts: Bool = UserDefaults.standard.bool(forKey: WatchMessageKeys.useCriticalAlertsWatch) {
         didSet {
             UserDefaults.standard.set(useCriticalAlerts, forKey: WatchMessageKeys.useCriticalAlertsWatch)
@@ -607,6 +619,25 @@ import WidgetKit
                 case .comboComplete:
                     self.isMealBolusCombo = false
                     self.handleAcknowledgment(success: acknowledged, message: ackMessage, isFinal: true)
+                case .bolusNeedsOverride:
+                    self.isMealBolusCombo = false
+                    if let amount = message[WatchMessageKeys.bolus] as? NSNumber,
+                       let overriddenChecks = message[WatchMessageKeys.overriddenBolusChecks] as? [String],
+                       let issuedAt = message[WatchMessageKeys.bolusOverrideIssuedAt] as? TimeInterval
+                    {
+                        // The phone answered, so stop waiting for an answer while the user decides
+                        self.acknowledgmentTimeoutWorkItem?.cancel()
+                        self.acknowledgmentTimeoutWorkItem = nil
+                        self.showCommsAnimation = false
+                        self.pendingBolusOverride = PendingBolusOverride(
+                            amount: amount.decimalValue,
+                            reason: ackMessage,
+                            overriddenChecks: overriddenChecks,
+                            issuedAt: issuedAt
+                        )
+                    } else {
+                        self.handleAcknowledgment(success: false, message: ackMessage, isFinal: true)
+                    }
                 default:
                     self.isMealBolusCombo = false
                     self.handleAcknowledgment(success: acknowledged, message: ackMessage, isFinal: true)
@@ -794,6 +825,14 @@ import WidgetKit
             }
         }
 
+        // Only assign on change, so the observable and UserDefaults aren't touched on every state push
+        if let rawValue = message[WatchMessageKeys.watchUsageMode] as? String,
+           let watchUsageMode = WatchUsageMode(rawValue: rawValue),
+           watchUsageMode != self.watchUsageMode
+        {
+            self.watchUsageMode = watchUsageMode
+        }
+
         if let raw = message[WatchMessageKeys.complicationCornerValue] as? String {
             complicationCornerValue = WatchComplicationValue(rawValue: raw) ?? WatchComplicationDefaults.cornerValue
         }
@@ -843,6 +882,10 @@ import WidgetKit
             forecastLines = forecastPayload[WatchMessageKeys.forecastLines] as? [String: [Double]] ?? [:]
         }
 
+        if let battery = message[WatchMessageKeys.watchBatteryToNightscout] as? Bool, battery != watchBatteryToNightscout {
+            watchBatteryToNightscout = battery
+            if battery { WatchBatteryReport.sendIfChanged() }
+        }
         if let critical = message[WatchMessageKeys.useCriticalAlertsWatch] as? Bool, critical != useCriticalAlerts {
             useCriticalAlerts = critical
         }
@@ -877,6 +920,9 @@ import WidgetKit
         if sensorDidChange {
             Task { @MainActor in WatchCGMHost.shared.update(from: self) }
         }
+        if let nightscout = message[WatchMessageKeys.watchNightscout] as? [String: String] {
+            Task { await WatchNightscoutUploader.shared.setCredentials(WatchNightscoutCredentials(dictionary: nightscout)) }
+        }
 
         // the watch's own reading first; the phone's only while the watch has none fresh
         applyOwnOverlay()
@@ -890,11 +936,24 @@ import WidgetKit
         ownReadings += readings.filter { !known.contains(Int($0.dateString.timeIntervalSince1970 / 60)) }
         ownReadings.sort { $0.dateString < $1.dateString }
         applyOwnOverlay()
+        uploadOwnReadings(readings)
+        WatchBatteryReport.sendIfChanged()
     }
 
     /// Picks the reading shown again, as time passes: called when the watch app comes to the front.
     func refreshShownReading() {
         applyOwnOverlay()
+        WatchBatteryReport.sendIfChanged()
+    }
+
+    private func uploadOwnReadings(_ readings: [BloodGlucose], now: Date = Date()) {
+        var new: [BloodGlucose] = []
+        if !phoneReadingsAreFresh(at: now) {
+            let phoneNewest = phoneNewestReading ?? .distantPast
+            // the phone's copy of a reading is a few seconds off the watch's
+            new = readings.filter { $0.dateString > phoneNewest.addingTimeInterval(150) }
+        }
+        Task { await WatchNightscoutUploader.shared.upload(adding: new, now: now) }
     }
 
     /// The watch's own newest reading is shown while it is fresh (`ownReadingFreshFor`), or while it is newer than the

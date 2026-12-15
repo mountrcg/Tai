@@ -1,10 +1,9 @@
 import AccuChekKit
-import CGMBLEKit
-import CGMBLEKitUI
 import Combine
 import CoreData
 import EversenseKit
 import Foundation
+import G6SensorKit
 import G7SensorKit
 import LibreLoop
 import LibreTransmitter
@@ -634,6 +633,8 @@ extension Home {
                     // sources publish their own state through `GlucoseSource`.
                     let manager = self.fetchGlucoseManager.cgmManager
                     let source = self.fetchGlucoseManager.glucoseSource
+                    // Recalculate bridge countdowns and freshness without another glucose fetch.
+                    (source as? AppGroupSource)?.refreshCGMStatus(at: self.timerDate)
                     let progress: DeviceLifecycleProgress?
                     let displayState: CgmDisplayState?
                     if let manager {
@@ -664,7 +665,7 @@ extension Home {
                         manager: manager,
                         glucoseSource: source
                     )
-                    self.cgmWarmupEndsAt = Self.resolveWarmupEndsAt(manager: manager)
+                    self.cgmWarmupEndsAt = Self.resolveWarmupEndsAt(manager: manager, glucoseSource: source)
                 }
             }
             timer.resume()
@@ -672,6 +673,7 @@ extension Home {
             Foundation.NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)
                 .sink { [weak self] _ in
                     Task { @MainActor in
+                        (self?.fetchGlucoseManager.glucoseSource as? AppGroupSource)?.refreshCGMStatus()
                         self?.reanchorFetchWindows()
                     }
                 }
@@ -691,7 +693,8 @@ extension Home {
                         glucoseSource: self.fetchGlucoseManager.glucoseSource
                     )
                     self.cgmWarmupEndsAt = Self.resolveWarmupEndsAt(
-                        manager: self.fetchGlucoseManager.cgmManager
+                        manager: self.fetchGlucoseManager.cgmManager,
+                        glucoseSource: self.fetchGlucoseManager.glucoseSource
                     )
                 }
                 .store(in: &lifetime)
@@ -987,6 +990,9 @@ extension Home {
             if let sim = glucoseSource as? GlucoseSimulatorSource {
                 return sim.simulatedSensorExpiresAt
             }
+            if let source = glucoseSource as? AppGroupSource {
+                return source.xDrip4iOSCGMState.value?.lifecycleEnd
+            }
 
             switch manager {
             case let g7 as G7CGMManager:
@@ -1000,11 +1006,8 @@ extension Home {
                 }
                 return g7.sensorEndsAt ?? g7.sensorExpiresAt
 
-            case let g6 as G6CGMManager:
-                return g6.latestReading?.sessionExpDate
-
-            case let g5 as G5CGMManager:
-                return g5.latestReading?.sessionExpDate
+            case let g6 as G6SensorKit.G6CGMManager:
+                return g6.state.sensorExpirationDate
 
             case let libreTransmitter as LibreTransmitterManagerV3:
                 return libreTransmitter.sensorInfoObservable.expiresAt
@@ -1032,7 +1035,11 @@ extension Home {
 
         /// Wall-clock end of the sensor's warmup window; `nil` when not warming up.
         /// Note: Libre 2 & Eversense do not emit/have warming up periods
-        private static func resolveWarmupEndsAt(manager: CGMManagerUI?) -> Date? {
+        private static func resolveWarmupEndsAt(manager: CGMManagerUI?, glucoseSource: GlucoseSource?) -> Date? {
+            if let source = glucoseSource as? AppGroupSource {
+                let information = source.xDrip4iOSCGMState.value
+                return information?.presentation(at: Date())?.isWarmingUp == true ? information?.sensor?.warmupEndsAt : nil
+            }
             switch manager {
             case let g7 as G7CGMManager:
                 guard let ends = g7.sensorFinishesWarmupAt, ends > Date.now else {
@@ -1041,22 +1048,12 @@ extension Home {
 
                 return ends
 
-            case let g6 as G6CGMManager:
-                guard let start = g6.latestReading?.sessionStartDate else {
+            case let g6 as G6SensorKit.G6CGMManager:
+                guard let ends = g6.state.warmupEndDate, ends > Date.now else {
                     return nil
                 }
 
-                let window: TimeInterval = g6.isAnubis ? 50 * 60 : 2 * 60 * 60
-                let ends = start.addingTimeInterval(window)
-                return ends > Date.now ? ends : nil
-
-            case let g5 as G5CGMManager:
-                guard let start = g5.latestReading?.sessionStartDate else {
-                    return nil
-                }
-
-                let ends = start.addingTimeInterval(2 * 60 * 60)
-                return ends > Date.now ? ends : nil
+                return ends
 
             case let libreLoop as LibreLoopCGMManager:
                 if case let .warmup(_, remaining) = libreLoop.sensorLifecycle, remaining > 0 {

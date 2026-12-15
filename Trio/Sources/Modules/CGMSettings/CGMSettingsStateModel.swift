@@ -1,5 +1,5 @@
-import CGMBLEKit
 import Combine
+import Foundation
 import G7SensorKit
 import LoopKitUI
 import SwiftUI
@@ -51,11 +51,12 @@ extension CGMSettings {
         @Published var cgmCurrent = cgmDefaultModel
         @Published var smoothGlucose = false
         @Published var smoothingAlgorithm: GlucoseSmoothingAlgorithm = .ukf
-        @Published var cgmTransmitterDeviceAddress: String? = nil
+        @Published var xDrip4iOSCGMState: XDrip4iOSCGMState?
         @Published var listOfCGM: [CGMModel] = []
         @Published var url: URL?
 
         var shouldRunDeleteOnSettingsChange = true
+        private var xDrip4iOSStateSubscription: AnyCancellable?
 
         override func subscribe() {
             units = settingsManager.settings.units
@@ -94,7 +95,9 @@ extension CGMSettings {
             default: break
             }
 
-            cgmTransmitterDeviceAddress = UserDefaults.standard.cgmTransmitterDeviceAddress
+            xDrip4iOSStateSubscription = fetchGlucoseManager.xDrip4iOSCGMState
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] information in self?.xDrip4iOSCGMState = information }
 
             subscribeSetting(\.smoothGlucose, on: $smoothGlucose, initial: { smoothGlucose = $0 })
             subscribeSetting(\.smoothingAlgorithm, on: $smoothingAlgorithm, initial: { smoothingAlgorithm = $0 })
