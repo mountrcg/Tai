@@ -79,6 +79,71 @@ import Testing
         #expect(changed.isEmpty, "rates changed by rounding: \(changed.prefix(20))")
     }
 
+    /// Every grid rate at U100 and scaled for U10, U50 and U200, from 0.0025 up to 70 U/hr.
+    private var supportedRates: Set<Decimal> {
+        let tables = [
+            PumpRateTables.dana,
+            PumpRateTables.omnipodEros,
+            PumpRateTables.flat,
+            PumpRateTables.minimedPre23,
+            PumpRateTables.minimedGen23
+        ]
+        let concentrations: [Decimal] = [1, Decimal(1) / 10, Decimal(1) / 2, 2]
+        return Set(tables.flatMap { table in
+            concentrations.flatMap { concentration in table.map { $0 * concentration } }
+        })
+    }
+
+    private func significantDigits(_ rate: Decimal) -> Int {
+        let digits = "\(rate)".filter(\.isNumber).drop { $0 == "0" }
+        return digits.reversed().drop { $0 == "0" }.count
+    }
+
+    @Test("NaN comes back as NaN instead of hanging or becoming a rate") func nanPassesThrough() {
+        #expect(TempBasalFunctions.roundRate(.nan).isNaN)
+        #expect(TempBasalFunctions.roundRate(.quietNaN).isNaN)
+    }
+
+    @Test("extreme finite rates normalize in bounded steps") func extremeRatesTerminate() {
+        #expect(TempBasalFunctions.roundRate(.greatestFiniteMagnitude).isFinite)
+        #expect(TempBasalFunctions.roundRate(.leastNonzeroMagnitude).isFinite)
+        #expect(TempBasalFunctions.roundRate(-Decimal(57) / 100) == -Decimal(57) / 100)
+    }
+
+    @Test("up to four ulps of Double error snap back to every supported rate") func doubleNoiseSnapsBack() {
+        let ulps = 4
+        // zero is exact in a Double, and the subnormals beside it are not relative error
+        let failing = supportedRates.filter { $0 > 0 }.filter { rate in
+            var below = Double(truncating: rate as NSNumber)
+            var above = below
+            var noisy = [below]
+            for _ in 0 ..< ulps {
+                below = below.nextDown
+                above = above.nextUp
+                noisy += [below, above]
+            }
+            return noisy.contains { unitsPerHour in
+                TempBasalFunctions.roundRate(current(unitsPerHour)) != rate
+                    || TempBasalFunctions.roundRate(fromHistory(unitsPerHour)) != rate
+                    || TempBasalFunctions.roundRate(stored(unitsPerHour).decimalValue) != rate
+            }
+        }
+        #expect(failing.isEmpty, "rates not recovered: \(failing.sorted().prefix(20))")
+    }
+
+    @Test("a relative offset of 1e-10 survives, so the snap stays far inside any grid step")
+    func snapWindowIsNarrow() {
+        let offset = Decimal(string: "1e-10")!
+        let swallowed = supportedRates.filter { $0 > 0 && TempBasalFunctions.roundRate($0 * (1 + offset)) == $0 }
+        #expect(swallowed.isEmpty, "offsets swallowed at: \(swallowed.sorted().prefix(20))")
+    }
+
+    @Test("supported rates need at most 5 of the significant digits rounding keeps") func gridDigitsBelowBudget() {
+        let needed = supportedRates.map(significantDigits).max() ?? 0
+        #expect(needed == 5)
+        #expect(needed < TempBasalFunctions.rateSignificantDigits)
+    }
+
     @Test("the two conversions really do disagree before rounding") func lossyConversionRegression() {
         // pins why the algorithm rounds both sides, so the rounding isn't dropped as a no-op
         let disagreeing = (10 ... 1500).filter { hundredths in

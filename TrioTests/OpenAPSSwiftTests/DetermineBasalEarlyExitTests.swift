@@ -560,24 +560,111 @@ import Testing
         // U10 / U50 on a 0.025 U/hr pump
         profile.supportedBasalRates = PumpRateTables.minimedGen23.map { $0 / dilution }
         profile.currentBasal = basal
+        profile.skipNeutralTemps = false
         #expect(profile.supportedBasalRates.contains(basal))
+
+        // IOB 3 > max_iob 2.5 with eventual BG 250 - 3 * 40 = 130 above target: the max-IOB branch
+        // sets the scheduled basal as a neutral temp
+        let iobData = [IobResult(
+            iob: 3,
+            activity: 0,
+            basaliob: 0,
+            bolusiob: 3,
+            netbasalinsulin: 0,
+            bolusinsulin: 3,
+            time: inputs.currentTime,
+            iobWithZeroTemp: IobResult.IobWithZeroTemp(
+                iob: 3,
+                activity: 0,
+                basaliob: 0,
+                bolusiob: 3,
+                netbasalinsulin: 0,
+                bolusinsulin: 3,
+                time: inputs.currentTime
+            ),
+            lastBolusTime: nil,
+            lastTemp: inputs.iobData[0].lastTemp
+        )]
+        let glucoseStatus = GlucoseStatus(
+            delta: 0,
+            glucose: 250,
+            noise: 1,
+            shortAvgDelta: 0,
+            longAvgDelta: 0.1,
+            date: inputs.currentTime,
+            lastCalIndex: nil,
+            device: "test"
+        )
 
         let result = try DeterminationGenerator.determineBasal(
             profile: profile,
             preferences: inputs.preferences,
             units: .mgdL,
             currentTemp: inputs.currentTemp,
-            iobData: inputs.iobData,
+            iobData: iobData,
             mealData: inputs.mealData,
             autosensData: inputs.autosensData,
-            glucoseStatus: inputs.glucoseStatus,
+            glucoseStatus: glucoseStatus,
             microBolusAllowed: inputs.microBolusAllowed,
             autoISFStatus: nil,
             trioCustomOrefVariables: inputs.trioCustomOrefVariables,
             currentTime: inputs.currentTime
         )
 
+        let reason = try #require(result?.reason)
+        #expect(reason.contains("IOB 3 > max_iob 2.5; setting current basal of \(basal) as temp"))
+        #expect(reason.hasSuffix("Setting neutral temp basal of \(basal)U/hr"))
+        #expect(result?.duration == 30)
         #expect(result?.rate == basal)
+    }
+
+    @Test("a NaN currenttemp finishes and cancels the temp rather than hang or match history")
+    func nanCurrentTempCancelled() throws {
+        let (
+            profile,
+            preferences,
+            _,
+            iobData,
+            mealData,
+            autosensData,
+            glucoseStatus,
+            microBolusAllowed,
+            trioCustomOrefVariables,
+            currentTime
+        ) = createDefaultInputs()
+        let currentTemp = TempBasal(duration: 30, rate: .nan, temp: .absolute, timestamp: currentTime)
+
+        let lastTempTime = currentTime.addingTimeInterval(-15 * 60)
+        var mutableIobData = iobData
+        mutableIobData[0].lastTemp = IobResult.LastTemp(
+            rate: Decimal(9) / 10,
+            timestamp: lastTempTime,
+            started_at: lastTempTime,
+            date: UInt64(lastTempTime.timeIntervalSince1970 * 1000),
+            duration: 30
+        )
+
+        let result = try DeterminationGenerator.determineBasal(
+            profile: profile,
+            preferences: preferences,
+            units: .mgdL,
+            currentTemp: currentTemp,
+            iobData: mutableIobData,
+            mealData: mealData,
+            autosensData: autosensData,
+            glucoseStatus: glucoseStatus,
+            microBolusAllowed: microBolusAllowed,
+            autoISFStatus: nil,
+            trioCustomOrefVariables: trioCustomOrefVariables,
+            currentTime: currentTime
+        )
+
+        #expect(
+            result?.reason ==
+                "Warning: currenttemp rate NaN != lastTemp rate 0.9 from pumphistory; canceling temp"
+        )
+        #expect(result?.duration == 0)
+        #expect(result?.rate == 0)
     }
 
     @Test("should cancel temp if lastTemp from pumphistory ended long ago") func cancelTempOldLastTemp() throws {
