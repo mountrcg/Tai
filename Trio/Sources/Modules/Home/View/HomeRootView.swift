@@ -583,6 +583,7 @@ extension Home {
                 QuickPickTreatmentsView(
                     bolusSuggestions: state.quickPickBolusSuggestions,
                     carbSuggestions: state.quickPickCarbSuggestions,
+                    bolusIncrement: state.bolusIncrement,
                     onEnact: { bolusAmount, carbAmount in
                         await state.enactQuickPickTreatment(bolusAmount: bolusAmount, carbAmount: carbAmount)
                     },

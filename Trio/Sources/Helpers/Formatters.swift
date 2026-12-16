@@ -122,20 +122,20 @@ extension Duration {
 
     /// Which units a span shows. All round down.
     enum SpanStyle {
-        /// Days, hours and minutes, for stored values: "1 day 1 hr 30 min".
+        /// Days, hours and minutes, for stored values: "1d 1h 30m".
         case exact
-        /// Hours and minutes under a day, days and hours from a day on, for countdowns and ages: "2 days 16 hr".
+        /// Hours and minutes under a day, days and hours from a day on, for countdowns and ages: "2d 16h".
         case largestTwoUnits
-        /// Minutes only, for settings counted in minutes: "90 min".
+        /// Minutes only, for settings counted in minutes: "90m".
         case minutes
     }
 
-    /// Compact span, rounded down: "45 min", "1 hr 30 min", "5 days 14 hr", "< 1 min".
+    /// Compact span, rounded down: "45m", "1h 30m", "5d 14h", "<1m".
     func formattedTimeSpan(_ style: SpanStyle = .exact, locale: Locale = .autoupdatingCurrent) -> String {
         if isUnderAMinute {
-            return "<\u{00A0}" + Duration.seconds(60).timeSpan(style, width: .condensedAbbreviated, locale: locale)
+            return "<" + Duration.seconds(60).timeSpan(style, width: .narrow, locale: locale)
         }
-        return timeSpan(style, width: .condensedAbbreviated, locale: locale)
+        return timeSpan(style, width: .narrow, locale: locale)
     }
 
     /// VoiceOver form of `formattedTimeSpan`: "1 hour, 30 minutes", "less than a minute".
@@ -147,7 +147,7 @@ extension Duration {
         return timeSpan(style, width: .wide, locale: locale)
     }
 
-    /// Zero is an exact length, like an unset duration picker, so it stays "0 min" rather than "< 1 min".
+    /// Zero is an exact length, like an unset duration picker, so it stays "0m" rather than "<1m".
     var isUnderAMinute: Bool { self < .seconds(60) && self != .zero }
 
     private func timeSpan(_ style: SpanStyle, width: UnitsFormatStyle.UnitWidth, locale: Locale) -> String {
@@ -184,7 +184,7 @@ extension Date {
         return Date(hourOfDay: hour).formattedTimeRange(to: Date(hourOfDay: (hour + 1) % 24), locale: locale)
     }
 
-    /// Time since this date, rounded down: "7 min", "1 hr 30 min", "< 1 min".
+    /// Time since this date, rounded down: "7m", "1h 30m", "<1m".
     func formattedTimeAgo(locale: Locale = .autoupdatingCurrent) -> String {
         Duration.seconds(-timeIntervalSinceNow).formattedTimeSpan(.largestTwoUnits, locale: locale)
     }
@@ -209,6 +209,36 @@ extension Decimal {
     /// IOB, up to two decimals. Rounds first so -0.004 shows "0", not "-0".
     func formattedIOB(locale: Locale = .autoupdatingCurrent) -> String {
         rounded(scale: 2).formatted(.number.precision(.fractionLength(0 ... 2)).locale(locale))
+    }
+}
+
+extension FormatStyle where Self == Decimal.FormatStyle {
+    /// Insulin to the digits of the finest step it is quantized to, as `Formatter.insulinFormatterToIncrement(for:)`:
+    /// 0.0025 at a 0.0025 step → "0.0025", 2 → "2".
+    static func insulin(increment: Decimal, _ otherIncrements: Decimal...) -> Self {
+        insulin(fractionDigits: ([increment] + otherIncrements).map { Decimal.maxFractionDigits(for: $0) }.max() ?? 0)
+    }
+
+    /// Daily basal total over 30-minute slots: rate × 0.5 h is quantized to half the basal step,
+    /// so 0.0025 U/h shows "0.00125" instead of being cut to the step's own digits.
+    static func dailyBasalTotal(basalIncrement: Decimal) -> Self {
+        let halfStep = basalIncrement / 2
+        return insulin(fractionDigits: max(Decimal.maxFractionDigits(for: halfStep), halfStep.decimalScale))
+    }
+
+    static func insulin(fractionDigits: Int) -> Self {
+        .number.precision(.fractionLength(0 ... fractionDigits)).rounded(rule: .toNearestOrAwayFromZero)
+    }
+}
+
+private extension Decimal {
+    /// Fewest fraction digits that represent the value exactly: 0.00125 → 5, 0.0500 → 2.
+    var decimalScale: Int {
+        var scale = max(-exponent, 0)
+        while scale > 0, precisionRounded(scale: scale - 1) == self {
+            scale -= 1
+        }
+        return scale
     }
 }
 

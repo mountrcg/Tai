@@ -458,7 +458,15 @@ extension BaseDeviceDataManager: PumpManagerDelegate {
     }
 
     func pumpManager(_ pumpManager: PumpManager, didUpdate status: PumpManagerStatus, oldStatus: PumpManagerStatus) {
-        dispatchPrecondition(condition: .onQueue(processQueue))
+        // A pump manager can fire this before its delegateQueue is assigned (e.g. during
+        // state-restore reconnection right after launch), landing on .main instead of
+        // processQueue. Re-dispatch rather than trapping via dispatchPrecondition.
+        guard processQueue.isCurrentQueue else {
+            processQueue.async { [weak self] in
+                self?.pumpManager(pumpManager, didUpdate: status, oldStatus: oldStatus)
+            }
+            return
+        }
         debug(
             .pump,
             "Pump status: bolusing \(status.bolusState != .noBolus), suspended \(status.basalDeliveryState?.isSuspended ?? false), battery \(status.pumpBatteryChargeRemaining.map { "\(Int($0 * 100))%" } ?? "n/a")"

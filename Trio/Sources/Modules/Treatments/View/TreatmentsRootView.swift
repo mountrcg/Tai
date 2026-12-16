@@ -48,6 +48,11 @@ extension Treatments {
             return formatter
         }
 
+        /// The entered amount is not snapped to the pump step yet, so keep every digit the bolus field accepts.
+        private var amountFormat: Decimal.FormatStyle {
+            .insulin(fractionDigits: max(Decimal.maxFractionDigits(for: state.bolusIncrement), formatter.maximumFractionDigits))
+        }
+
         private var bolusProgressFormatter: NumberFormatter {
             Formatter.bolusProgressFormatter(for: state.settingsManager.preferences.bolusIncrement)
         }
@@ -108,6 +113,100 @@ extension Treatments {
                     .focused($focusedField, equals: .protein)
                 }
             }
+        }
+
+        private var reminderMinutesBinding: Binding<Int> {
+            Binding(
+                get: { min(max(Int(state.mealTimeReminderMinutes), 0), 60) },
+                set: { state.mealTimeReminderMinutes = Decimal($0) }
+            )
+        }
+
+        /// Checking the box arms the reminder at the first preset; unchecking it is the "off"
+        /// state (minutes = 0), which all the downstream scheduling logic keys off.
+        private var remindMeToEatBinding: Binding<Bool> {
+            Binding(
+                get: { state.mealTimeReminderMinutes > 0 },
+                set: { isOn in
+                    if isOn, state.mealTimeReminderMinutes <= 0 {
+                        state.mealTimeReminderMinutes = state.mealTimeReminderPresets.first ?? 15
+                    } else if !isOn {
+                        state.mealTimeReminderMinutes = 0
+                    }
+                }
+            )
+        }
+
+        /// "Remind Me to Eat" row: a checkbox that reveals preset buttons (the values configured
+        /// in settings) on the left and a minutes wheel for fine control on the right.
+        /// The checkbox starts unchecked every time the calculator opens.
+        @ViewBuilder private func mealTimeReminderRow() -> some View {
+            HStack {
+                Text("Remind Me to Eat")
+                Spacer()
+                Toggle("", isOn: remindMeToEatBinding).toggleStyle(CheckboxToggleStyle())
+            }
+            .onChange(of: state.mealTimeReminderMinutes) {
+                // Ask for the alarm permission only when the user actually arms a reminder.
+                if state.mealTimeReminderMinutes > 0 {
+                    Task { await state.mealTimeReminderService.requestAuthorization() }
+                }
+            }
+
+            if state.mealTimeReminderMinutes > 0 {
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(spacing: 8) {
+                        ForEach(state.mealTimeReminderPresets, id: \.self) { preset in
+                            reminderPresetPill(
+                                minutes: Int(preset),
+                                label: "\(Int(preset)) " +
+                                    String(localized: "min", comment: "Units for meal-time reminder lead time")
+                            )
+                        }
+                    }
+
+                    Picker(
+                        selection: reminderMinutesBinding,
+                        label: Text("Remind Me to Eat")
+                    ) {
+                        ForEach(1 ... 60, id: \.self) { minute in
+                            Text("\(minute) " + String(localized: "min", comment: "Units for meal-time reminder lead time"))
+                                .tag(minute)
+                        }
+                    }
+                    .pickerStyle(.wheel)
+                    .frame(maxWidth: .infinity)
+                    .clipped()
+                }
+            }
+        }
+
+        private func reminderPresetPill(minutes: Int, label: String) -> some View {
+            let isSelected = Int(state.mealTimeReminderMinutes) == minutes
+
+            return Button {
+                state.mealTimeReminderMinutes = Decimal(minutes)
+            } label: {
+                Text(label)
+                    .font(.headline)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .padding(.vertical, 8)
+                    .padding(.horizontal, 12)
+                    .frame(minWidth: 72, minHeight: 36)
+                    .background(isSelected ? Color.accentColor : Color(.secondarySystemFill))
+                    .foregroundStyle(isSelected ? Color.white : Color.primary)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay {
+                        if isSelected {
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .strokeBorder(Color.accentColor, lineWidth: 2)
+                        }
+                    }
+            }
+            .buttonStyle(.plain)
+            .animation(.easeInOut(duration: 0.15), value: isSelected)
+            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         }
 
         @ViewBuilder private func carbsTextField() -> some View {
@@ -258,10 +357,7 @@ extension Treatments {
                     state.amount = state.insulinCalculated
                 } label: {
                     HStack {
-                        Text(
-                            formatter
-                                .string(from: Double(state.insulinCalculated) as NSNumber) ?? ""
-                        )
+                        Text(state.insulinCalculated.formatted(.insulin(increment: state.bolusIncrement)))
 
                         Text(
                             String(
@@ -276,7 +372,7 @@ extension Treatments {
                 .buttonStyle(.bordered).padding(.trailing, -10)
                 .accessibilityLabel(Text(
                     "Use recommended bolus, "
-                        + (formatter.string(from: Double(state.insulinCalculated) as NSNumber) ?? "")
+                        + state.insulinCalculated.formatted(.insulin(increment: state.bolusIncrement))
                         + " " + String(localized: "units", comment: "Insulin units, spoken")
                 ))
                 .accessibilityHint(Text("Copies the recommended amount into the bolus field"))
@@ -303,6 +399,10 @@ extension Treatments {
                     }
             }
             .id(FocusedField.bolus)
+
+            if state.mealTimeReminderEnabled {
+                mealTimeReminderRow()
+            }
 
             HStack {
                 Text("External Insulin")
@@ -569,7 +669,7 @@ extension Treatments {
                     .shadow(radius: 3)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                     .glassActionSheet(
-                        Text(bolusWarning.warningMessage + " Bolus \(state.amount.description) U?"),
+                        Text(bolusWarning.warningMessage + " Bolus \(state.amount.formatted(amountFormat)) U?"),
                         isPresented: $showConfirmDialogForBolusing,
                         actions: [
                             GlassSheetAction(
@@ -658,9 +758,9 @@ extension Treatments {
 
         private var taskButtonLabel: some View {
             if pumpBolusLimitExceeded {
-                return Text("Max Bolus of \(state.maxBolus.description) U Exceeded")
+                return Text("Max Bolus of \(state.maxBolus.formatted(.insulin(increment: state.bolusIncrement))) U Exceeded")
             } else if externalBolusLimitExceeded {
-                return Text("Max External Bolus of \(state.maxExternal.description) U Exceeded")
+                return Text("Max External Bolus of \(state.maxExternal.formatted(.insulin(increment: state.bolusIncrement))) U Exceeded")
             } else if carbLimitExceeded {
                 return Text("Max Carbs of \(state.maxCarbs.description) g Exceeded")
             } else if fatLimitExceeded {
@@ -693,7 +793,11 @@ extension Treatments {
             case (false, false, true):
                 return Text("Log FPU")
             default:
-                return Text("Continue Without Treatment")
+                return Text(
+                    state.mealTimeReminderMinutes > 0
+                        ? String(localized: "Start Meal-Time Reminder")
+                        : String(localized: "Continue Without Treatment")
+                )
             }
         }
 

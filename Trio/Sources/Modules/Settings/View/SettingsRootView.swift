@@ -191,7 +191,7 @@ extension Settings {
 
                             NavigationLink(destination: SubmodulesView(buildDetails: buildDetails)) {
                                 HStack {
-                                    Image(appIcons.appIcon.rawValue)
+                                    appIcons.appIcon.image
                                         .resizable()
                                         .aspectRatio(contentMode: .fit)
                                         .frame(width: 50, height: 50)
