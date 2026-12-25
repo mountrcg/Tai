@@ -38,23 +38,23 @@ import Testing
 
     @Test("should detect carb absorption with rising glucose") func detectCarbAbsorptionWithRisingGlucose() async throws {
         let mealTime = Date.from(isoString: "2016-06-19T12:00:00-04:00")
-        var carbImpactTime = Date.from(isoString: "2016-06-19T13:00:00-04:00")
+        let carbImpactTime = Date.from(isoString: "2016-06-19T13:00:00-04:00")
 
         // Create glucose data showing significant rise after meal
         let glucoseValues = [100, 105, 110, 115, 120, 130, 140, 150, 155, 160, 160, 160, 160]
         let glucoseData = createGlucoseData(startTime: mealTime, values: glucoseValues)
 
-        var profile = createBasicProfile()
+        let profile = createBasicProfile()
         let basalProfile = createBasalProfile()
         let pumpHistory: [PumpHistoryEvent] = []
 
         // Test with carbImpactTime
         var result = try MealCob.detectCarbAbsorption(
-            clock: &carbImpactTime, // no pump events, set to whatever
+            clock: carbImpactTime, // no pump events, set to whatever
             glucose: glucoseData,
             pumpHistory: pumpHistory,
             basalProfile: basalProfile,
-            profile: &profile,
+            profile: profile,
             mealDate: mealTime,
             carbImpactDate: carbImpactTime
         )
@@ -63,11 +63,11 @@ import Testing
 
         // Test without carbImpactTime
         result = try MealCob.detectCarbAbsorption(
-            clock: &carbImpactTime, // no pump events, set to whatever
+            clock: carbImpactTime, // no pump events, set to whatever
             glucose: glucoseData,
             pumpHistory: pumpHistory,
             basalProfile: basalProfile,
-            profile: &profile,
+            profile: profile,
             mealDate: mealTime,
             carbImpactDate: nil
         )
@@ -77,22 +77,22 @@ import Testing
 
     @Test("should handle stable glucose (no carb absorption)") func handleStableGlucose() async throws {
         let mealTime = Date.from(isoString: "2016-06-19T12:00:00-04:00")
-        var carbImpactTime = Date.from(isoString: "2016-06-19T13:00:00-04:00")
+        let carbImpactTime = Date.from(isoString: "2016-06-19T13:00:00-04:00")
 
         // Create stable glucose data
         let glucoseValues = [100, 100, 100, 100, 100, 100]
         let glucoseData = createGlucoseData(startTime: mealTime, values: glucoseValues)
 
-        var profile = createBasicProfile()
+        let profile = createBasicProfile()
         let basalProfile = createBasalProfile()
         let pumpHistory: [PumpHistoryEvent] = []
 
         let result = try MealCob.detectCarbAbsorption(
-            clock: &carbImpactTime, // no pump events, set to whatever
+            clock: carbImpactTime, // no pump events, set to whatever
             glucose: glucoseData,
             pumpHistory: pumpHistory,
             basalProfile: basalProfile,
-            profile: &profile,
+            profile: profile,
             mealDate: mealTime,
             carbImpactDate: carbImpactTime
         )
@@ -102,22 +102,22 @@ import Testing
 
     @Test("should handle falling glucose (negative deviation)") func handleFallingGlucose() async throws {
         let mealTime = Date.from(isoString: "2016-06-19T12:00:00-04:00")
-        var carbImpactTime = Date.from(isoString: "2016-06-19T13:00:00-04:00")
+        let carbImpactTime = Date.from(isoString: "2016-06-19T13:00:00-04:00")
 
         // Create falling glucose data: 150 -> 125
         let glucoseValues = [150, 145, 140, 135, 130, 125]
         let glucoseData = createGlucoseData(startTime: mealTime, values: glucoseValues)
 
-        var profile = createBasicProfile()
+        let profile = createBasicProfile()
         let basalProfile = createBasalProfile()
         let pumpHistory: [PumpHistoryEvent] = []
 
         let result = try MealCob.detectCarbAbsorption(
-            clock: &carbImpactTime, // no pump events, set to whatever
+            clock: carbImpactTime, // no pump events, set to whatever
             glucose: glucoseData,
             pumpHistory: pumpHistory,
             basalProfile: basalProfile,
-            profile: &profile,
+            profile: profile,
             mealDate: mealTime,
             carbImpactDate: carbImpactTime
         )
@@ -127,7 +127,7 @@ import Testing
 
     @Test("should stop processing when pre-meal BG is found") func stopProcessingWhenPreMealBGFound() async throws {
         let mealTime = Date.from(isoString: "2016-06-19T12:00:00-04:00")
-        var carbImpactTime = Date.from(isoString: "2016-06-19T13:00:00-04:00")
+        let carbImpactTime = Date.from(isoString: "2016-06-19T13:00:00-04:00")
 
         // Include glucose data from before meal time
         let glucoseData = [
@@ -149,16 +149,16 @@ import Testing
             )
         ]
 
-        var profile = createBasicProfile()
+        let profile = createBasicProfile()
         let basalProfile = createBasalProfile()
         let pumpHistory: [PumpHistoryEvent] = []
 
         let result = try MealCob.detectCarbAbsorption(
-            clock: &carbImpactTime, // no pump events, set to whatever
+            clock: carbImpactTime, // no pump events, set to whatever
             glucose: glucoseData,
             pumpHistory: pumpHistory,
             basalProfile: basalProfile,
-            profile: &profile,
+            profile: profile,
             mealDate: mealTime,
             carbImpactDate: carbImpactTime
         )
@@ -168,7 +168,7 @@ import Testing
 
     @Test("should respect maxMealAbsorptionTime") func respectMaxMealAbsorptionTime() async throws {
         let mealTime = Date.from(isoString: "2016-06-19T12:00:00-04:00")
-        var carbImpactTime = Date.from(isoString: "2016-06-19T13:00:00-04:00")
+        let carbImpactTime = Date.from(isoString: "2016-06-19T13:00:00-04:00")
 
         // Create glucose data spanning longer than maxMealAbsorptionTime
         var glucoseValues: [Int] = []
@@ -188,11 +188,11 @@ import Testing
         let pumpHistory: [PumpHistoryEvent] = []
 
         let result = try MealCob.detectCarbAbsorption(
-            clock: &carbImpactTime, // no pump events, set to whatever
+            clock: carbImpactTime, // no pump events, set to whatever
             glucose: glucoseData,
             pumpHistory: pumpHistory,
             basalProfile: basalProfile,
-            profile: &profile,
+            profile: profile,
             mealDate: mealTime,
             carbImpactDate: carbImpactTime
         )
@@ -201,7 +201,7 @@ import Testing
     }
 
     @Test("should handle minimum carb impact from profile") func handleMinimumCarbImpactFromProfile() async throws {
-        var mealTime = Date.from(isoString: "2016-06-19T12:00:00-04:00")
+        let mealTime = Date.from(isoString: "2016-06-19T12:00:00-04:00")
 
         // Create glucose data with slight rise to trigger carb absorption
         let glucoseValues = [100, 101, 102, 103, 104, 105]
@@ -213,15 +213,89 @@ import Testing
         let pumpHistory: [PumpHistoryEvent] = []
 
         let result = try MealCob.detectCarbAbsorption(
-            clock: &mealTime, // no pump events, set to whatever
+            clock: mealTime, // no pump events, set to whatever
             glucose: glucoseData,
             pumpHistory: pumpHistory,
             basalProfile: basalProfile,
-            profile: &profile,
+            profile: profile,
             mealDate: mealTime,
             carbImpactDate: nil
         )
 
         #expect(result.carbsAbsorbed.isWithin(0.01, of: 3.75))
+    }
+
+    private func carbsAbsorbed(
+        glucoseValues: [Int],
+        profile: Profile,
+        mealTime: Date
+    ) throws -> Decimal {
+        try MealCob.detectCarbAbsorption(
+            clock: mealTime.addingTimeInterval(TimeInterval((glucoseValues.count - 1) * 5 * 60)),
+            glucose: createGlucoseData(startTime: mealTime, values: glucoseValues),
+            pumpHistory: [],
+            basalProfile: createBasalProfile(),
+            profile: profile,
+            mealDate: mealTime,
+            carbImpactDate: nil
+        ).carbsAbsorbed
+    }
+
+    @Test("should not apply a current rise to past absorption") func currentRiseDoesNotChangePastAbsorption() async throws {
+        let mealTime = Calendar.current.startOfDay(for: Date.from(isoString: "2016-06-19T12:00:00Z")) + 10.hoursToSeconds
+        let profile = createBasicProfile()
+        let flat = Array(repeating: 100, count: 25)
+        let rise = [130, 160, 190]
+
+        let before = try carbsAbsorbed(glucoseValues: flat, profile: profile, mealTime: mealTime)
+        let during = try carbsAbsorbed(glucoseValues: flat + rise, profile: profile, mealTime: mealTime)
+
+        // 3 rising buckets at 30 mg/dL / ISF 40 * CR 10, the past buckets keep the min_5m_carbimpact floor
+        #expect((during - before).isWithin(0.01, of: 22.5), "absorbed: \(before) -> \(during)")
+    }
+
+    @Test("should use the carb ratio scheduled at each bucket") func usesScheduledCarbRatio() async throws {
+        let noon = Calendar.current.startOfDay(for: Date.from(isoString: "2016-06-19T12:00:00Z")) + 12.hoursToSeconds
+        let mealTime = noon - 1.hoursToSeconds
+        var profile = createBasicProfile()
+        profile.carbRatio = 5
+        profile.carbRatios = CarbRatios(
+            units: .grams,
+            schedule: [
+                CarbRatioEntry(start: "00:00:00", offset: 0, ratio: 10),
+                CarbRatioEntry(start: "12:00:00", offset: 720, ratio: 5)
+            ]
+        )
+
+        let absorbed = try carbsAbsorbed(glucoseValues: Array(repeating: 100, count: 25), profile: profile, mealTime: mealTime)
+
+        // the oldest 3 buckets and the meal bucket itself don't count: 9 at CR 10, 13 at CR 5, each 3 / ISF 40 * CR
+        #expect(absorbed.isWithin(0.01, of: 11.625), "absorbed: \(absorbed)")
+    }
+
+    @Test("should convert scheduled exchanges to grams") func convertsScheduledExchanges() async throws {
+        let schedule = Carbs.PreparedSchedule(CarbRatios(
+            units: .exchanges,
+            schedule: [CarbRatioEntry(start: "00:00:00", offset: 0, ratio: 2)]
+        ))
+
+        #expect(try schedule.carbRatio(at: Date()) == 6)
+    }
+
+    @Test("should fall back to the current carb ratio when the scheduled one is invalid") func fallsBackToCurrentCarbRatio() async throws {
+        let mealTime = Date.from(isoString: "2016-06-19T12:00:00-04:00")
+        let glucoseValues = Array(repeating: 100, count: 13)
+        let withoutSchedule = createBasicProfile()
+        var withInvalidSchedule = withoutSchedule
+        withInvalidSchedule.carbRatios = CarbRatios(
+            units: .grams,
+            schedule: [CarbRatioEntry(start: "00:00:00", offset: 0, ratio: 0)]
+        )
+
+        let expected = try carbsAbsorbed(glucoseValues: glucoseValues, profile: withoutSchedule, mealTime: mealTime)
+        let absorbed = try carbsAbsorbed(glucoseValues: glucoseValues, profile: withInvalidSchedule, mealTime: mealTime)
+
+        #expect(expected > 0)
+        #expect(absorbed == expected)
     }
 }
