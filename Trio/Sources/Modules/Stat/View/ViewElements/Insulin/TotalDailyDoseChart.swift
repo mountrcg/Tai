@@ -97,55 +97,115 @@ struct TotalDailyDoseChart: View {
 
     /// A view displaying the bar chart for TDD statistics.
     private var chartsView: some View {
-        Chart {
-            let unit = selectedInterval.unit
-            ForEach(tddStats) { stat in
-                let opacity = StatChartUtils.opacity(for: stat.date, selected: selectedBucket)
-                BarMark(
-                    x: .value("Date", stat.date, unit: unit),
-                    y: .value("Amount", stat.amount)
-                )
-                .foregroundStyle(Color.insulin)
-                .opacity(opacity)
-            }
-
-            // Selection popover outside of the ForEach loop!
-            if let selectedDate, let selectedTDD {
-                RuleMark(
-                    x: .value("Selected Date", selectedDate)
-                )
-                .foregroundStyle(Color.insulin.opacity(0.5))
-                .annotation(
-                    position: .top,
-                    spacing: 0,
-                    overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))
-                ) {
-                    TDDSelectionPopover(
-                        selectedDate: selectedDate,
-                        tdd: selectedTDD,
-                        selectedInterval: selectedInterval,
-                        window: window,
-                        chartWidth: chartWidth
+        VStack(spacing: 0) {
+            Chart {
+                let unit = selectedInterval.unit
+                ForEach(tddStats) { stat in
+                    let opacity = StatChartUtils.opacity(for: stat.date, selected: selectedBucket)
+                    BarMark(
+                        x: .value("Date", stat.date, unit: unit),
+                        y: .value("Amount", stat.amount)
                     )
-                }
-            }
-        }
-        .chartYAxis {
-            AxisMarks(position: .trailing) { value in
-                if let amount = value.as(Double.self) {
-                    AxisValueLabel {
-                        Text(amount.formatted(.number.precision(.fractionLength(0))))
-                            .font(.footnote)
+                    .foregroundStyle(Calendar.current.isDateInWeekend(stat.date) ? Color.basal : Color.insulin)
+                    .annotation(position: .top) {
+                        if selectedInterval == .week {
+                            Text(stat.amount.formatted(.number.precision(.fractionLength(1))))
+                                .font(.footnote)
+                                .foregroundColor(Color.primary)
+                        }
                     }
-                    AxisGridLine()
+                    .opacity(opacity)
+                }
+
+                if let movingAverage {
+                    ForEach(tddStats) { stat in
+                        LineMark(
+                            x: .value("Date", stat.date, unit: .day),
+                            y: .value("Moving Average", stat[keyPath: movingAverage])
+                        )
+                        .foregroundStyle(Color.primary.opacity(0.7))
+                        .lineStyle(StrokeStyle(lineWidth: 2, dash: [4, 4]))
+                        .interpolationMethod(.catmullRom)
+                    }
+                }
+
+                // Selection popover outside of the ForEach loop!
+                if let selectedDate, let selectedTDD {
+                    RuleMark(
+                        x: .value("Selected Date", selectedDate)
+                    )
+                    .foregroundStyle(Color.insulin.opacity(0.5))
+                    .annotation(
+                        position: .top,
+                        spacing: 0,
+                        overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))
+                    ) {
+                        TDDSelectionPopover(
+                            selectedDate: selectedDate,
+                            tdd: selectedTDD,
+                            selectedInterval: selectedInterval,
+                            window: window,
+                            chartWidth: chartWidth
+                        )
+                    }
                 }
             }
+            .chartYAxis {
+                AxisMarks(position: .trailing) { value in
+                    if let amount = value.as(Double.self) {
+                        AxisValueLabel {
+                            Text(amount.formatted(.number.precision(.fractionLength(0))))
+                                .font(.footnote)
+                        }
+                        AxisGridLine()
+                    }
+                }
+            }
+            .statsScrolling(
+                selectedInterval,
+                position: $scrollPosition,
+                from: tddStats.first?.date,
+                trailingDays: trailingDays
+            )
+            .chartXSelection(value: $selectedDate.animation(.easeInOut))
+            .frame(height: 250)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("Total daily dose bar chart"))
+
+            if movingAverage != nil {
+                HStack {
+                    GeometryReader { geometry in
+                        Path { path in
+                            let height = geometry.size.height * 0.5
+                            path.move(to: CGPoint(x: 0, y: height))
+                            path.addLine(to: CGPoint(x: geometry.size.width, y: height))
+                        }
+                        .stroke(Color.primary.opacity(0.7), style: StrokeStyle(lineWidth: 2, dash: [4, 4]))
+                    }
+                    .frame(width: 20, height: 10)
+                    Text("\(Stat.StateModel.windowSizeAverages(for: selectedInterval))-Day Moving Average of TDD")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    Spacer()
+                }
+                .padding(.top, 10)
+            }
         }
-        .statsScrolling(selectedInterval, position: $scrollPosition, from: tddStats.first?.date)
-        .chartXSelection(value: $selectedDate.animation(.easeInOut))
-        .frame(height: 250)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("Total daily dose bar chart"))
+    }
+
+    private var movingAverage: KeyPath<TDDStats, Double>? {
+        switch selectedInterval {
+        case .day: return nil
+        case .week: return \.movingAvgWeek
+        case .month,
+             .twoWeeks: return \.movingAvgMonth
+        case .total: return \.movingAvgTotal
+        }
+    }
+
+    /// Empty days after today, so the week window can be scrolled onto the last 3 days and their average.
+    private var trailingDays: Int {
+        selectedInterval == .week ? 4 : 0
     }
 }
 

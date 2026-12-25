@@ -1,9 +1,11 @@
 name: 4. Build Tai
 run-name: Build Tai (${{ github.ref_name }})
 on:
-  # No schedule: GitHub disables scheduled build workflows in forks. Start by hand.
-  # workflow_call and run_type "weekly" are kept for a future scheduled caller.
   workflow_dispatch:
+  schedule:
+    # Check for updates every Wednesday; a scheduled run counts as run_type "weekly"
+    #   Later logic builds if there are updates or if it is the 2nd Wednesday of the month
+    - cron: "43 6 * * 3" # Wednesday at UTC 06:43
   workflow_call:
     inputs:
       run_type:
@@ -212,7 +214,7 @@ jobs:
     permissions:
       actions: write
     if: |
-      inputs.run_type == 'weekly' &&
+      (github.event_name == 'schedule' || inputs.run_type == 'weekly') &&
         !(vars.SCHEDULED_BUILD != 'false' && needs.check_status.outputs.IS_SECOND_IN_MONTH == 'true') &&
         !(vars.SCHEDULED_SYNC != 'false' && needs.check_status.outputs.NEW_COMMITS == 'true')
     steps:
@@ -244,7 +246,7 @@ jobs:
       MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
     if:
       | # weekly: only once a month or when new commits are found
-      inputs.run_type != 'weekly' ||
+      (github.event_name != 'schedule' && inputs.run_type != 'weekly') ||
         (vars.SCHEDULED_BUILD != 'false' && needs.check_status.outputs.IS_SECOND_IN_MONTH == 'true') ||
         (vars.SCHEDULED_SYNC != 'false' && needs.check_status.outputs.NEW_COMMITS == 'true' )
     steps:

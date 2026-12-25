@@ -380,17 +380,10 @@ struct StatExportMenuView: View {
     private enum ReportPage {
         case chart(ReportChartType)
         case dailyGlucoseProfiles(weeks: [[Date]])
-        case therapySettings([ReportChartType])
     }
 
     private func plannedPages() -> [ReportPage] {
-        let charts = orderedSelectedCharts
-        let therapy = charts.filter { $0.category == .therapySettings }
-        let combinesTherapy = therapy.count > 1 && therapy.allSatisfy { chart in
-            guard let schedule = chart.therapySchedule else { return false }
-            return TherapySchedulePDFContent.fitsCompact(state.prepareTherapyScheduleExportData(for: schedule))
-        }
-        let pages = charts.flatMap { chart -> [ReportPage] in
+        orderedSelectedCharts.flatMap { chart -> [ReportPage] in
             guard chart == .glucoseDailyProfiles else { return [.chart(chart)] }
             let weeks = DailyGlucoseProfilesPDFChart.weeks(from: selectedRange.periodStart, to: Date())
             return stride(from: 0, to: weeks.count, by: DailyGlucoseProfilesPDFChart.weeksPerPage).map { start in
@@ -400,11 +393,6 @@ struct StatExportMenuView: View {
                 ]))
             }
         }
-        guard combinesTherapy else { return pages }
-        return pages.filter {
-            if case let .chart(chart) = $0 { return chart.category != .therapySettings }
-            return true
-        } + [.therapySettings(therapy)]
     }
 
     /// Builds one PDF page for a report item.
@@ -428,9 +416,6 @@ struct StatExportMenuView: View {
         case .dailyGlucoseProfiles:
             chartType = .glucoseDailyProfiles
             chartTypeDisplayName = chartType.displayName
-        case let .therapySettings(charts):
-            chartType = charts[0]
-            chartTypeDisplayName = ListFormatter.localizedString(byJoining: charts.map(\.displayName))
         }
         let dataTypeDisplayName = chartType.category.displayName
 
@@ -463,13 +448,6 @@ struct StatExportMenuView: View {
                     timeInRangeType: state.timeInRangeType
                 )
             })
-        }
-
-        if case let .therapySettings(charts) = item {
-            let schedules = charts.compactMap { chart in
-                chart.therapySchedule.map { (title: chart.displayName, data: state.prepareTherapyScheduleExportData(for: $0)) }
-            }
-            return AnyView(page { TherapySettingsPDFContent(schedules: schedules) })
         }
 
         switch chartType {
@@ -576,11 +554,20 @@ struct StatExportMenuView: View {
                 )
             })
 
-        case .therapyBasalRates,
-             .therapyCarbRatios,
-             .therapyGlucoseTargets,
-             .therapyInsulinSensitivities:
-            let data = state.prepareTherapyScheduleExportData(for: chartType.therapySchedule ?? .basalRates)
+        case .therapyBasalRates:
+            let data = state.prepareTherapyScheduleExportData(for: .basalRates)
+            return AnyView(page { TherapySchedulePDFContent(data: data) })
+
+        case .therapyGlucoseTargets:
+            let data = state.prepareTherapyScheduleExportData(for: .glucoseTargets)
+            return AnyView(page { TherapySchedulePDFContent(data: data) })
+
+        case .therapyCarbRatios:
+            let data = state.prepareTherapyScheduleExportData(for: .carbRatios)
+            return AnyView(page { TherapySchedulePDFContent(data: data) })
+
+        case .therapyInsulinSensitivities:
+            let data = state.prepareTherapyScheduleExportData(for: .insulinSensitivities)
             return AnyView(page { TherapySchedulePDFContent(data: data) })
         }
     }

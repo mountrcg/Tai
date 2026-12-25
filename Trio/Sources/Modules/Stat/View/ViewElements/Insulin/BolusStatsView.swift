@@ -66,13 +66,9 @@ struct BolusStatsView: View {
                 }
                 Divider()
                 GridRow {
-                    if selectedInterval != .day {
-                        Text("ø") + Text("\u{00A0}") + Text("Total:")
-                    } else {
-                        Text("Total:")
-                    }
+                    Text("Total:")
                     Text(
-                        (averages.manual + averages.smb + averages.external).formatted(.number.precision(.fractionLength(1)))
+                        state.getCachedBolusTotals(for: window).formatted(.number.precision(.fractionLength(1)))
                     )
                         + Text("\u{00A0}") + Text("U")
                 }

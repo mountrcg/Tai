@@ -641,7 +641,8 @@ extension Stat.StateModel {
             return 1
         case .week:
             return 3
-        case .month:
+        case .month,
+             .twoWeeks:
             return 7
         case .total:
             return 21

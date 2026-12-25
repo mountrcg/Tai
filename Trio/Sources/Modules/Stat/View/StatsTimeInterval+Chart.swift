@@ -99,14 +99,17 @@ extension View {
     func statsScrolling(
         _ interval: Stat.StateModel.StatsTimeInterval,
         position: Binding<Date>,
-        from earliest: Date?
+        from earliest: Date?,
+        trailingDays: Int = 0
     ) -> some View {
         let window = interval.window(at: position.wrappedValue)
+        let domain = interval.scrollDomain(from: earliest)
+        let end = Calendar.current.date(byAdding: .day, value: trailingDays, to: domain.upperBound)!
         return chartScrollableAxes(.horizontal)
             .chartScrollPosition(x: position)
             .chartScrollTargetBehavior(.valueAligned(matching: DateComponents(hour: 0), majorAlignment: .page))
             .chartXVisibleDomain(length: window.upperBound.timeIntervalSince(window.lowerBound))
-            .chartXScale(domain: interval.scrollDomain(from: earliest))
+            .chartXScale(domain: domain.lowerBound ... end)
             .chartXAxis { interval.axisMarks }
     }
 }

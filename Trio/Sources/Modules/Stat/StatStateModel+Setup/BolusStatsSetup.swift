@@ -169,6 +169,12 @@ extension Stat.StateModel {
 
         return (total.0 / count, total.1 / count, total.2 / count)
     }
+
+    /// Total bolus insulin (manual + SMB + external) over the given days
+    func getCachedBolusTotals(for range: Range<Date>) -> Double {
+        bolusAveragesCache.filter { date, _ in range.contains(date) }
+            .values.reduce(0) { $0 + $1.manual + $1.smb + $1.external }
+    }
 }
 
 /// Extension to convert Decimal to Double
