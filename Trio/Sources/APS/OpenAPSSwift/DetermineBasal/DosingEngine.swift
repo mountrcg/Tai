@@ -870,7 +870,8 @@ enum DosingEngine {
             let maxSafeBasal = try TempBasalFunctions.getMaxSafeBasalRate(profile: profile)
             smbLowTempRequired = TempBasalFunctions.roundBasal(
                 profile: profile,
-                basalRate: min(smbLowTempRequired, maxSafeBasal)
+                basalRate: min(smbLowTempRequired, maxSafeBasal),
+                maxSafeBasal: maxSafeBasal
             )
             durationRequired = 30
         }

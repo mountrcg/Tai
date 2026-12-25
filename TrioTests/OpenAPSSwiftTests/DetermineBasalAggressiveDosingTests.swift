@@ -834,6 +834,118 @@ import Testing
         #expect((result.determination.rate ?? 0) <= 1.0)
     }
 
+    // Same path as above, but on a 0.05 U/h grid with an OFF-GRID maxSafeBasal (1.03 via maxBasal).
+    // smbLowTempRequired = 1.2 * (30 - 1) / 30 = 1.16 -> capped to 1.03. Nearest-rounding (ties up)
+    // would emit 1.05, ABOVE the cap; the delivered rate must be floored to the supported 1.00.
+    @Test("SMB low temp floors an off-grid maxSafeBasal onto the grid") func testSmbLowTempFloorsOffGridCap() throws {
+        var profile = Profile()
+        profile.supportedBasalRates = PumpRateTables.flat
+        profile.currentBasal = 1.0
+        profile.maxBasal = 1.03
+        profile.maxDailyBasal = 1.0
+        profile.currentBasalSafetyMultiplier = 4
+        profile.maxDailySafetyMultiplier = 3
+        profile.maxSMBBasalMinutes = 30
+        profile.smbDeliveryRatio = 0.5
+        profile.bolusIncrement = 0.1
+        profile.sens = 40
+        profile.targetBg = 100
+
+        let dummyIobWithZeroTemp = IobResult.IobWithZeroTemp(
+            iob: 0,
+            activity: 0,
+            basaliob: 0,
+            bolusiob: 0,
+            netbasalinsulin: 0,
+            bolusinsulin: 0,
+            time: Date()
+        )
+        let iobData = [IobResult(
+            iob: 0,
+            activity: 0,
+            basaliob: 0,
+            bolusiob: 0,
+            netbasalinsulin: 0,
+            bolusinsulin: 0,
+            time: Date(),
+            iobWithZeroTemp: dummyIobWithZeroTemp,
+            lastBolusTime: nil,
+            lastTemp: nil
+        )]
+
+        let result = try callDetermineSMBDelivery(
+            insulinRequired: 0.6,
+            currentGlucose: 180,
+            threshold: 70,
+            profile: profile,
+            iobData: iobData,
+            basal: 1.2,
+            naiveEventualGlucose: 99.4,
+            minIOBForecastedGlucose: 99.4
+        )
+
+        let rate = result.determination.rate ?? 0
+        #expect(result.shouldSetTempBasal == true)
+        #expect(result.determination.duration == 30)
+        #expect(rate <= 1.03)
+        #expect(rate == 1.0)
+        #expect(profile.supportedBasalRates.contains(rate))
+    }
+
+    // On-grid control for testSmbLowTempFloorsOffGridCap: an aligned 1.00 cap stays exactly 1.00.
+    @Test("SMB low temp keeps an aligned on-grid maxSafeBasal") func testSmbLowTempKeepsOnGridCap() throws {
+        var profile = Profile()
+        profile.supportedBasalRates = PumpRateTables.flat
+        profile.currentBasal = 1.0
+        profile.maxBasal = 1.0
+        profile.maxDailyBasal = 1.0
+        profile.currentBasalSafetyMultiplier = 4
+        profile.maxDailySafetyMultiplier = 3
+        profile.maxSMBBasalMinutes = 30
+        profile.smbDeliveryRatio = 0.5
+        profile.bolusIncrement = 0.1
+        profile.sens = 40
+        profile.targetBg = 100
+
+        let dummyIobWithZeroTemp = IobResult.IobWithZeroTemp(
+            iob: 0,
+            activity: 0,
+            basaliob: 0,
+            bolusiob: 0,
+            netbasalinsulin: 0,
+            bolusinsulin: 0,
+            time: Date()
+        )
+        let iobData = [IobResult(
+            iob: 0,
+            activity: 0,
+            basaliob: 0,
+            bolusiob: 0,
+            netbasalinsulin: 0,
+            bolusinsulin: 0,
+            time: Date(),
+            iobWithZeroTemp: dummyIobWithZeroTemp,
+            lastBolusTime: nil,
+            lastTemp: nil
+        )]
+
+        let result = try callDetermineSMBDelivery(
+            insulinRequired: 0.6,
+            currentGlucose: 180,
+            threshold: 70,
+            profile: profile,
+            iobData: iobData,
+            basal: 1.2,
+            naiveEventualGlucose: 99.4,
+            minIOBForecastedGlucose: 99.4
+        )
+
+        let rate = result.determination.rate ?? 0
+        #expect(result.shouldSetTempBasal == true)
+        #expect(result.determination.duration == 30)
+        #expect(rate == 1.0)
+    }
+
     private func callDetermineHighTempBasal(
         insulinRequired: Decimal,
         basal: Decimal,

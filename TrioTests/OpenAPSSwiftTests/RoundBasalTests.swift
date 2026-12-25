@@ -109,6 +109,54 @@ import Testing
         #expect(requestedTemp.rate == 2.95)
     }
 
+    @Test("setTempBasal floors an off-grid cap that nearest-rounding would push up") func floorsOffGridMaxSafeBasal() throws {
+        var profile = profile(PumpRateTables.flat)
+        // off-grid cap 1.03 reached via currentBasal * currentBasalSafetyMultiplier (0.515 * 2)
+        profile.currentBasal = 0.515
+        profile.currentBasalSafetyMultiplier = 2
+        profile.maxDailyBasal = 1.0
+        profile.maxBasal = 5.0
+        profile.maxDailySafetyMultiplier = 3
+
+        let maxSafeBasal = try TempBasalFunctions.getMaxSafeBasalRate(profile: profile)
+        #expect(maxSafeBasal == 1.03)
+
+        let requestedTemp = try TempBasalFunctions.setTempBasal(
+            rate: 5,
+            duration: 30,
+            profile: profile,
+            determination: Determination.roundBasalTestStub,
+            currentTemp: TempBasal(duration: 0, rate: 0, temp: .absolute, timestamp: Date())
+        )
+
+        // nearest-rounding (ties up) would emit 1.05 here, above the cap; flooring gives 1.00
+        #expect(requestedTemp.rate ?? 0 <= maxSafeBasal)
+        #expect(requestedTemp.rate == 1.0)
+    }
+
+    @Test("setTempBasal keeps an aligned on-grid cap exactly") func keepsOnGridMaxSafeBasal() throws {
+        var profile = profile(PumpRateTables.flat)
+        // on-grid cap 1.0 control: 0.5 * 2
+        profile.currentBasal = 0.5
+        profile.currentBasalSafetyMultiplier = 2
+        profile.maxDailyBasal = 1.0
+        profile.maxBasal = 5.0
+        profile.maxDailySafetyMultiplier = 3
+
+        let maxSafeBasal = try TempBasalFunctions.getMaxSafeBasalRate(profile: profile)
+        #expect(maxSafeBasal == 1.0)
+
+        let requestedTemp = try TempBasalFunctions.setTempBasal(
+            rate: 5,
+            duration: 30,
+            profile: profile,
+            determination: Determination.roundBasalTestStub,
+            currentTemp: TempBasal(duration: 0, rate: 0, temp: .absolute, timestamp: Date())
+        )
+
+        #expect(requestedTemp.rate == 1.0)
+    }
+
     @Test("computeAdjustedBasal keeps Dana resolution through the sensitivity ratio") func computeAdjustedBasalResolution() {
         let adjusted = DeterminationGenerator.computeAdjustedBasal(
             profile: profile(PumpRateTables.dana),
