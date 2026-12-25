@@ -338,4 +338,34 @@ import Testing
         #expect(result != nil)
         #expect(result!.mealCOB <= 120)
     }
+
+    @Test("should include insulin given after the meal in the deviations") func deviationsIncludeInsulinAfterMeal() async throws {
+        let mealTime = Date.from(isoString: "2016-06-19T12:00:00-04:00")
+        let testTime = mealTime + 2.hoursToSeconds
+        let glucose = createGlucoseData(baseTime: mealTime, pattern: Array(repeating: 120, count: 25))
+        let pumpHistory = [
+            PumpHistoryEvent(id: "bolus", type: .bolus, timestamp: mealTime + 1.hoursToSeconds, amount: 3)
+        ]
+
+        func recentCarbs(_ treatments: [MealInput]) throws -> ComputedCarbs? {
+            try MealTotal.recentCarbs(
+                treatments: treatments,
+                pumpHistory: pumpHistory,
+                profile: createBasicProfile(),
+                basalProfile: createBasicBasalProfile(),
+                glucose: glucose,
+                time: testTime
+            )
+        }
+
+        // without carbs there is no earlier pass, so this is the undisturbed result
+        let reference = try #require(try recentCarbs([]))
+        let withMeal = try #require(try recentCarbs([MealInput(timestamp: mealTime, carbs: 30, bolus: nil)]))
+
+        #expect(try #require(reference.currentDeviation) > 0)
+        #expect(withMeal.currentDeviation == reference.currentDeviation)
+        #expect(withMeal.allDeviations == reference.allDeviations)
+        #expect(withMeal.slopeFromMaxDeviation == reference.slopeFromMaxDeviation)
+        #expect(withMeal.slopeFromMinDeviation == reference.slopeFromMinDeviation)
+    }
 }

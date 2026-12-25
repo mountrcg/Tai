@@ -1,6 +1,6 @@
 {
   "allDeviations" : [
-    14,
+    15,
     14,
     12,
     9,
@@ -8,11 +8,11 @@
     6
   ],
   "carbs" : 45,
-  "currentDeviation" : 13.27,
+  "currentDeviation" : 13.85,
   "lastCarbTime" : 1781697000000,
-  "maxDeviation" : 14.35,
+  "maxDeviation" : 14.79,
   "mealCOB" : 26.432727272727272727272727272727273,
   "minDeviation" : 5.68,
-  "slopeFromMaxDeviation" : -1.08,
-  "slopeFromMinDeviation" : 1.265
+  "slopeFromMaxDeviation" : -0.94,
+  "slopeFromMinDeviation" : 1.362
 }

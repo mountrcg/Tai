@@ -43,16 +43,14 @@ struct ComputedCarbs: Codable {
 }
 
 struct IOBInput {
-    var profile: Profile
+    let profile: Profile
     let history: [PumpHistoryEvent]
-    // var to enable input mutation
-    var clock: Date
+    let clock: Date
 }
 
 struct COBInputs {
     let glucoseData: [BloodGlucose]
-    // var to enable input mutations
-    var iobInputs: IOBInput
+    let iobInputs: IOBInput
     let basalProfile: [BasalProfileEntry]
     var mealDate: Date
     var carbImpactDate: Date?
@@ -144,11 +142,11 @@ enum MealTotal {
                     lastCarbTime = max(lastCarbTime, treatmentTime)
 
                     let myCarbsAbsorbed = try MealCob.detectCarbAbsorption(
-                        clock: &cobInputs.iobInputs.clock,
+                        clock: cobInputs.iobInputs.clock,
                         glucose: cobInputs.glucoseData,
                         computedHistory: computedHistory,
                         basalProfile: cobInputs.basalProfile,
-                        profile: &cobInputs.iobInputs.profile,
+                        profile: cobInputs.iobInputs.profile,
                         mealDate: cobInputs.mealDate,
                         carbImpactDate: cobInputs.carbImpactDate
                     ).carbsAbsorbed
@@ -178,11 +176,11 @@ enum MealTotal {
         /// omiting maxCOB check here, the setting is not Optional in Swift and must be part of profile
 
         let finalCobResult = try MealCob.detectCarbAbsorption(
-            clock: &cobInputs.iobInputs.clock,
+            clock: cobInputs.iobInputs.clock,
             glucose: cobInputs.glucoseData,
             computedHistory: computedHistory,
             basalProfile: cobInputs.basalProfile,
-            profile: &cobInputs.iobInputs.profile,
+            profile: cobInputs.iobInputs.profile,
             mealDate: cobInputs.mealDate,
             carbImpactDate: cobInputs.carbImpactDate
         )

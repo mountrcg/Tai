@@ -27,39 +27,33 @@ struct MealCob {
     /// Detects carb absorption by analyzing glucose deviations from expected insulin activity
     ///
     /// This is the main COB detection algorithm entry point
-    ///
-    /// IMPORTANT: This implementation faithfully reproduces JavaScript bugs where:
-    /// - clock gets mutated to the last bgTime processed
-    /// - profile.currentBasal gets mutated to the basal rate at that time
-    /// These mutations persist between calls, affecting subsequent COB calculations
     static func detectCarbAbsorption(
-        clock: inout Date, // Made inout to match JS mutation bug
+        clock: Date,
         glucose: [BloodGlucose],
         pumpHistory: [PumpHistoryEvent],
         basalProfile: [BasalProfileEntry],
-        profile: inout Profile, // Made inout to match JS mutation bug
+        profile: Profile,
         mealDate: Date,
         carbImpactDate: Date?
     ) throws -> CobResult {
         try detectCarbAbsorption(
-            clock: &clock,
+            clock: clock,
             glucose: glucose,
             computedHistory: pumpHistory.map { $0.computedEvent() },
             basalProfile: basalProfile,
-            profile: &profile,
+            profile: profile,
             mealDate: mealDate,
             carbImpactDate: carbImpactDate
         )
     }
 
-    /// Variant for callers that already mapped the pump history; the treatments
-    /// themselves must be rebuilt per call because clock/profile mutate between calls
+    /// Variant for callers that already mapped the pump history
     static func detectCarbAbsorption(
-        clock: inout Date, // Made inout to match JS mutation bug
+        clock: Date,
         glucose: [BloodGlucose],
         computedHistory: [ComputedPumpHistoryEvent],
         basalProfile: [BasalProfileEntry],
-        profile: inout Profile, // Made inout to match JS mutation bug
+        profile: Profile,
         mealDate: Date,
         carbImpactDate: Date?
     ) throws -> CobResult {
@@ -82,10 +76,9 @@ struct MealCob {
             bucketedData: bucketedData,
             treatments: treatments,
             basalProfile: basalProfile,
-            profile: &profile,
+            profile: profile,
             mealDate: mealDate,
-            carbImpactDate: carbImpactDate,
-            clock: &clock
+            carbImpactDate: carbImpactDate
         )
     }
 
@@ -200,16 +193,15 @@ struct MealCob {
     }
 
     /// Calculates carb absorption and related metrics from bucketed glucose data
-    /// Faithful port including JS bugs where clock and profile are mutated
     private static func calculateCarbAbsorption(
         bucketedData: [BucketedGlucose],
         treatments: [ComputedPumpHistoryEvent],
         basalProfile: [BasalProfileEntry],
-        profile: inout Profile, // Mutated to match JS bug
+        profile: Profile,
         mealDate: Date,
-        carbImpactDate: Date?,
-        clock: inout Date // Mutated to match JS bug
+        carbImpactDate: Date?
     ) throws -> CobResult {
+        var profile = profile
         var carbsAbsorbed: Decimal = 0
         var currentDeviation: Decimal = 0
         var slopeFromMaxDeviation: Decimal = 0
@@ -221,6 +213,7 @@ struct MealCob {
         // schedules are loop-invariant; nil isfProfile still throws inside the loop
         let isfSchedule = profile.isfProfile.map(Isf.PreparedSchedule.init)
         let basalSchedule = Basal.PreparedSchedule(basalProfile)
+        let carbRatioSchedule = profile.carbRatios.map(Carbs.PreparedSchedule.init)
         // built on first iteration so the dia-missing throw keeps its timing
         var preparedIob: IobCalculation.PreparedIobInputs?
 
@@ -243,17 +236,14 @@ struct MealCob {
             }
             let sens = try isfSchedule.sensitivity(at: bgTime)
 
-            // JS BUGS: These mutations persist!
-            clock = bgTime // Mutates the clock
-            profile.currentBasal = try basalSchedule.rate(at: bgTime) // Mutates the profile
+            profile.currentBasal = try basalSchedule.rate(at: bgTime)
 
-            // Calculate IOB with mutated values
             let prepared = try preparedIob ?? IobCalculation.prepare(treatments: treatments, profile: profile)
             preparedIob = prepared
             let iob = try IobCalculation.iobTotal(
                 prepared: prepared,
                 profile: profile,
-                time: clock // Uses the mutated clock
+                time: bgTime
             )
 
             // JS: bgi = Math.round(( -iob.activity * sens * 5 )*100)/100
@@ -289,18 +279,16 @@ struct MealCob {
 
             // Calculate carbs absorbed
             if bgTime > mealDate {
-                guard let carbRatio = profile.carbRatio else {
+                guard let carbRatio = try carbRatioSchedule?.carbRatio(at: bgTime) ?? profile.carbRatio else {
                     throw CobError.missingCarbRatioInProfile
                 }
 
-                // JS: ci = Math.max(deviation, currentDeviation/2, profile.min_5m_carbimpact)
-                let ci = max(deviation, currentDeviation / 2, profile.min5mCarbImpact)
+                // unlike JS, no currentDeviation/2 floor: it applied a rise happening now to every past bucket
+                let ci = max(deviation, profile.min5mCarbImpact)
                 let absorbed = ci * carbRatio / sens
                 carbsAbsorbed += absorbed
             }
         }
-
-        // IMPORTANT: clock and profile.currentBasal remain mutated after this function returns!
 
         return CobResult(
             carbsAbsorbed: carbsAbsorbed,
