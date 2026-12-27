@@ -779,6 +779,307 @@ import Testing
         #expect(result.shouldSetTempBasal == false)
     }
 
+    // The SMB low temp does not go through TempBasalFunctions.setTempBasal, so it needs its own cap.
+    // Scheduled basal 1.0, Max Basal 1.0, adjusted basal 1.2 (sensitivity ratio 1.2).
+    // worstCase = (100 - 99.4) / 40 = 0.015 U -> durationRequired = round(60 * 0.015 / 1.0) = 1 min
+    // rate = 1.2 * (30 - 1) / 30 = 1.16 U/h > maxSafeBasal 1.0
+    @Test("SMB low temp must never exceed maxSafeBasal") func testSmbLowTempCappedAtMaxSafeBasal() throws {
+        var profile = Profile()
+        profile.currentBasal = 1.0
+        profile.maxBasal = 1.0
+        profile.maxDailyBasal = 1.0
+        profile.currentBasalSafetyMultiplier = 4
+        profile.maxDailySafetyMultiplier = 3
+        profile.maxSMBBasalMinutes = 30
+        profile.smbDeliveryRatio = 0.5
+        profile.bolusIncrement = 0.1
+        profile.sens = 40
+        profile.targetBg = 100
+
+        let dummyIobWithZeroTemp = IobResult.IobWithZeroTemp(
+            iob: 0,
+            activity: 0,
+            basaliob: 0,
+            bolusiob: 0,
+            netbasalinsulin: 0,
+            bolusinsulin: 0,
+            time: Date()
+        )
+        let iobData = [IobResult(
+            iob: 0,
+            activity: 0,
+            basaliob: 0,
+            bolusiob: 0,
+            netbasalinsulin: 0,
+            bolusinsulin: 0,
+            time: Date(),
+            iobWithZeroTemp: dummyIobWithZeroTemp,
+            lastBolusTime: nil,
+            lastTemp: nil
+        )]
+
+        let result = try callDetermineSMBDelivery(
+            insulinRequired: 0.6,
+            currentGlucose: 180,
+            threshold: 70,
+            profile: profile,
+            iobData: iobData,
+            basal: 1.2,
+            naiveEventualGlucose: 99.4,
+            minIOBForecastedGlucose: 99.4
+        )
+
+        #expect(result.shouldSetTempBasal == true)
+        #expect(result.determination.duration == 30)
+        #expect((result.determination.rate ?? 0) <= 1.0)
+    }
+
+    // Same path as above, but on a 0.05 U/h grid with an OFF-GRID maxSafeBasal (1.03 via maxBasal).
+    // smbLowTempRequired = 1.2 * (30 - 1) / 30 = 1.16 -> capped to 1.03. Nearest-rounding (ties up)
+    // would emit 1.05, ABOVE the cap; the delivered rate must be floored to the supported 1.00.
+    @Test("SMB low temp floors an off-grid maxSafeBasal onto the grid") func testSmbLowTempFloorsOffGridCap() throws {
+        var profile = Profile()
+        profile.supportedBasalRates = PumpRateTables.flat
+        profile.currentBasal = 1.0
+        profile.maxBasal = 1.03
+        profile.maxDailyBasal = 1.0
+        profile.currentBasalSafetyMultiplier = 4
+        profile.maxDailySafetyMultiplier = 3
+        profile.maxSMBBasalMinutes = 30
+        profile.smbDeliveryRatio = 0.5
+        profile.bolusIncrement = 0.1
+        profile.sens = 40
+        profile.targetBg = 100
+
+        let dummyIobWithZeroTemp = IobResult.IobWithZeroTemp(
+            iob: 0,
+            activity: 0,
+            basaliob: 0,
+            bolusiob: 0,
+            netbasalinsulin: 0,
+            bolusinsulin: 0,
+            time: Date()
+        )
+        let iobData = [IobResult(
+            iob: 0,
+            activity: 0,
+            basaliob: 0,
+            bolusiob: 0,
+            netbasalinsulin: 0,
+            bolusinsulin: 0,
+            time: Date(),
+            iobWithZeroTemp: dummyIobWithZeroTemp,
+            lastBolusTime: nil,
+            lastTemp: nil
+        )]
+
+        let result = try callDetermineSMBDelivery(
+            insulinRequired: 0.6,
+            currentGlucose: 180,
+            threshold: 70,
+            profile: profile,
+            iobData: iobData,
+            basal: 1.2,
+            naiveEventualGlucose: 99.4,
+            minIOBForecastedGlucose: 99.4
+        )
+
+        let rate = result.determination.rate ?? 0
+        #expect(result.shouldSetTempBasal == true)
+        #expect(result.determination.duration == 30)
+        #expect(rate <= 1.03)
+        #expect(rate == 1.0)
+        #expect(profile.supportedBasalRates.contains(rate))
+    }
+
+    // On-grid control for testSmbLowTempFloorsOffGridCap: an aligned 1.00 cap stays exactly 1.00.
+    @Test("SMB low temp keeps an aligned on-grid maxSafeBasal") func testSmbLowTempKeepsOnGridCap() throws {
+        var profile = Profile()
+        profile.supportedBasalRates = PumpRateTables.flat
+        profile.currentBasal = 1.0
+        profile.maxBasal = 1.0
+        profile.maxDailyBasal = 1.0
+        profile.currentBasalSafetyMultiplier = 4
+        profile.maxDailySafetyMultiplier = 3
+        profile.maxSMBBasalMinutes = 30
+        profile.smbDeliveryRatio = 0.5
+        profile.bolusIncrement = 0.1
+        profile.sens = 40
+        profile.targetBg = 100
+
+        let dummyIobWithZeroTemp = IobResult.IobWithZeroTemp(
+            iob: 0,
+            activity: 0,
+            basaliob: 0,
+            bolusiob: 0,
+            netbasalinsulin: 0,
+            bolusinsulin: 0,
+            time: Date()
+        )
+        let iobData = [IobResult(
+            iob: 0,
+            activity: 0,
+            basaliob: 0,
+            bolusiob: 0,
+            netbasalinsulin: 0,
+            bolusinsulin: 0,
+            time: Date(),
+            iobWithZeroTemp: dummyIobWithZeroTemp,
+            lastBolusTime: nil,
+            lastTemp: nil
+        )]
+
+        let result = try callDetermineSMBDelivery(
+            insulinRequired: 0.6,
+            currentGlucose: 180,
+            threshold: 70,
+            profile: profile,
+            iobData: iobData,
+            basal: 1.2,
+            naiveEventualGlucose: 99.4,
+            minIOBForecastedGlucose: 99.4
+        )
+
+        let rate = result.determination.rate ?? 0
+        #expect(result.shouldSetTempBasal == true)
+        #expect(result.determination.duration == 30)
+        #expect(rate == 1.0)
+    }
+
+    // End-to-end SMB path with a multiplier-derived OFF-GRID maxSafeBasal
+    // (currentBasalSafetyMultiplier 2 * currentBasal 0.515 = 1.03) on the 0.05 U/h grid, and a
+    // simple-absolute KetoProtect floor (1.5 U/hr) that conflicts with the cap. The keto floor must
+    // NOT defeat the safety cap: the second setTempBasal pass re-floors 1.03 onto the grid at 1.00
+    // (not 1.05). The first-pass low-temp request is asserted via the reason so an over-rounding
+    // regression cannot be masked by the capped second pass.
+    @Test("SMB low temp caps a conflicting KetoProtect floor onto the grid") func testSmbLowTempCapsKetoProtectFloor() throws {
+        var profile = Profile()
+        profile.supportedBasalRates = PumpRateTables.flat
+        profile.currentBasal = 0.515
+        profile.maxBasal = 10
+        profile.maxDailyBasal = 1.0
+        profile.currentBasalSafetyMultiplier = 2
+        profile.maxDailySafetyMultiplier = 3
+        profile.maxSMBBasalMinutes = 30
+        profile.smbDeliveryRatio = 0.5
+        profile.bolusIncrement = 0.1
+        profile.sens = 40
+        profile.targetBg = 100
+        profile.ketoProtect = true
+        profile.variableKetoProtect = false
+        profile.ketoProtectAbsolut = true
+        profile.ketoProtectBasalAbsolut = 1.5
+
+        let dummyIobWithZeroTemp = IobResult.IobWithZeroTemp(
+            iob: 0,
+            activity: 0,
+            basaliob: 0,
+            bolusiob: 0,
+            netbasalinsulin: 0,
+            bolusinsulin: 0,
+            time: Date()
+        )
+        let iobData = [IobResult(
+            iob: 0,
+            activity: 0,
+            basaliob: 0,
+            bolusiob: 0,
+            netbasalinsulin: 0,
+            bolusinsulin: 0,
+            time: Date(),
+            iobWithZeroTemp: dummyIobWithZeroTemp,
+            lastBolusTime: nil,
+            lastTemp: nil
+        )]
+
+        let result = try callDetermineSMBDelivery(
+            insulinRequired: 0.6,
+            currentGlucose: 180,
+            threshold: 70,
+            profile: profile,
+            iobData: iobData,
+            basal: 1.2,
+            naiveEventualGlucose: 99.4,
+            minIOBForecastedGlucose: 99.4
+        )
+
+        let rate = result.determination.rate ?? 0
+        #expect(result.shouldSetTempBasal == true)
+        #expect(result.determination.duration == 30)
+        #expect(rate <= 1.03)
+        #expect(rate == 1.0)
+        #expect(profile.supportedBasalRates.contains(rate))
+        // KetoProtect fired (floor above the cap) but the final rate is still on-grid at/below 1.03.
+        #expect(result.determination.reason.contains("KetoProt:"))
+        // First-pass low-temp request floored onto the grid: 1 U/h, never the off-grid 1.05.
+        #expect(result.determination.reason.contains("low temp of 1U/h"))
+        #expect(!result.determination.reason.contains("1.05"))
+    }
+
+    // Control for testSmbLowTempCapsKetoProtectFloor with KetoProtect OFF: same multiplier-derived
+    // off-grid 1.03 cap must still floor to 1.00 on the 0.05 U/h grid.
+    @Test("SMB low temp floors a multiplier-derived off-grid cap with KetoProtect off")
+    func testSmbLowTempFloorsMultiplierCapKetoOff() throws {
+        var profile = Profile()
+        profile.supportedBasalRates = PumpRateTables.flat
+        profile.currentBasal = 0.515
+        profile.maxBasal = 10
+        profile.maxDailyBasal = 1.0
+        profile.currentBasalSafetyMultiplier = 2
+        profile.maxDailySafetyMultiplier = 3
+        profile.maxSMBBasalMinutes = 30
+        profile.smbDeliveryRatio = 0.5
+        profile.bolusIncrement = 0.1
+        profile.sens = 40
+        profile.targetBg = 100
+        profile.ketoProtect = false
+
+        let dummyIobWithZeroTemp = IobResult.IobWithZeroTemp(
+            iob: 0,
+            activity: 0,
+            basaliob: 0,
+            bolusiob: 0,
+            netbasalinsulin: 0,
+            bolusinsulin: 0,
+            time: Date()
+        )
+        let iobData = [IobResult(
+            iob: 0,
+            activity: 0,
+            basaliob: 0,
+            bolusiob: 0,
+            netbasalinsulin: 0,
+            bolusinsulin: 0,
+            time: Date(),
+            iobWithZeroTemp: dummyIobWithZeroTemp,
+            lastBolusTime: nil,
+            lastTemp: nil
+        )]
+
+        let result = try callDetermineSMBDelivery(
+            insulinRequired: 0.6,
+            currentGlucose: 180,
+            threshold: 70,
+            profile: profile,
+            iobData: iobData,
+            basal: 1.2,
+            naiveEventualGlucose: 99.4,
+            minIOBForecastedGlucose: 99.4
+        )
+
+        let rate = result.determination.rate ?? 0
+        #expect(result.shouldSetTempBasal == true)
+        #expect(result.determination.duration == 30)
+        #expect(rate <= 1.03)
+        #expect(rate == 1.0)
+        #expect(profile.supportedBasalRates.contains(rate))
+        // No KetoProtect reason when the feature is off.
+        #expect(!result.determination.reason.contains("KetoProt:"))
+        // First-pass low-temp request floored onto the grid: 1 U/h, never the off-grid 1.05.
+        #expect(result.determination.reason.contains("low temp of 1U/h"))
+        #expect(!result.determination.reason.contains("1.05"))
+    }
+
     private func callDetermineHighTempBasal(
         insulinRequired: Decimal,
         basal: Decimal,

@@ -45,7 +45,11 @@ enum TempBasalFunctions {
     /// Nearest, not floored as `PumpManager.roundToSupportedBasalRate` does: on a uniform grid it
     /// reproduces JS `round-basal.js`, which rounds half up. Zero seeds the search because every
     /// pump can hold a zero temp, and a pod's table starts at 0.05 without listing one.
-    static func roundBasal(profile: Profile, basalRate: Decimal) -> Decimal {
+    ///
+    /// Pass `maxSafeBasal` for a rate that has been capped to it: nearest-rounding (ties up) can
+    /// emit a grid point above an off-grid cap (1.03 on a 0.05 grid -> 1.05), so the result is then
+    /// floored to the nearest supported rate at or below the cap instead.
+    static func roundBasal(profile: Profile, basalRate: Decimal, maxSafeBasal: Decimal? = nil) -> Decimal {
         // No pump paired: leave the rate alone beyond keeping reason strings readable. Keep five
         // decimal places because a concentrated-insulin rate can carry two digits beyond a U100
         // pump rate.
@@ -53,7 +57,9 @@ enum TempBasalFunctions {
             return basalRate.rounded(scale: 5, roundingMode: .down)
         }
 
-        return basalRate.nearestSupportedBasalRate(in: profile.supportedBasalRates)
+        let rounded = basalRate.nearestSupportedBasalRate(in: profile.supportedBasalRates)
+        guard let maxSafeBasal, rounded > maxSafeBasal else { return rounded }
+        return maxSafeBasal.flooredToSupportedBasalRate(in: profile.supportedBasalRates)
     }
 
     /// defines the max safe basal rate given a profile
@@ -93,7 +99,7 @@ enum TempBasalFunctions {
             rate = maxSafeBasal
         }
 
-        var suggestedRate = roundBasal(profile: profile, basalRate: rate)
+        var suggestedRate = roundBasal(profile: profile, basalRate: rate, maxSafeBasal: maxSafeBasal)
 
         let keto = KetoProtect.apply(
             rate: suggestedRate,
@@ -103,6 +109,13 @@ enum TempBasalFunctions {
         suggestedRate = keto.rate
         if !keto.reason.isEmpty {
             determination.reason = keto.reason + determination.reason
+        }
+
+        // KetoProtect's floor (up to 2 U/hr) can raise the rate back above maxSafeBasal after the
+        // initial cap. Re-floor onto the grid at or below the cap so a conflicting keto floor cannot
+        // defeat the safety cap; passing the cap floors (never ties up, e.g. 1.03 -> 1.00 not 1.05).
+        if suggestedRate > maxSafeBasal {
+            suggestedRate = roundBasal(profile: profile, basalRate: maxSafeBasal, maxSafeBasal: maxSafeBasal)
         }
 
         if Decimal(currentTemp.duration) > (duration - 10),

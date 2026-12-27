@@ -17,54 +17,19 @@ struct TotalDailyDoseChart: View {
     @State private var scrollPosition = Date()
     /// The currently selected date in the chart.
     @State private var selectedDate: Date?
-    /// The calculated average TDD for the visible range.
-    @State private var currentAverage: Double = 0
-    /// Timer to throttle updates when scrolling.
-    @State private var updateTimer = Stat.UpdateTimer()
-    /// Sum of hourly doses for `Day` view
-    @State private var sumOfHourlyDoses: Double = 0
     /// The actual chart plot's width in pixel
     @State private var chartWidth: CGFloat = 0
 
-    /// Computes the visible date range based on the current scroll position.
-    private var visibleDateRange: (start: Date, end: Date) {
-        StatChartUtils.visibleDateRange(from: scrollPosition, for: selectedInterval)
+    private var window: Range<Date> {
+        selectedInterval.window(at: scrollPosition)
     }
 
-    /// Retrieves the TDD statistic for a given date.
-    /// - Parameter date: The date for which to retrieve TDD data.
-    /// - Returns: The `TDDStats` object if available, otherwise `nil`.
-    private func getTDDForDate(_ date: Date) -> TDDStats? {
-        tddStats.first { stat in
-            StatChartUtils.isSameTimeUnit(stat.date, date, for: selectedInterval)
-        }
+    private var selectedBucket: Range<Date>? {
+        selectedDate.map { selectedInterval.bucket(containing: $0) }
     }
 
-    /// Updates the average TDD value based on the visible date range.
-    private func updateAverages() {
-        currentAverage = state.getCachedTDDAverages(for: visibleDateRange)
-    }
-
-    /// Updates the total of hourly doses for `Day` view
-    private func updateTotalDoses() {
-        sumOfHourlyDoses = tddStats.filter({ $0.date >= visibleDateRange.start && $0.date <= visibleDateRange.end })
-            .reduce(0, { result, stat in
-                result + stat.amount
-            })
-    }
-
-    /// Defines empty scroll area to the right side of chart
-    private func daysToAdd(for interval: Stat.StateModel.StatsTimeInterval) -> Int {
-        switch interval {
-        case .day:
-            return 1 /// scroll to end of day
-        case .week:
-            return 5 /// leave room for current averages down to 3 days
-        case .month:
-            return 17 /// for 2 week average
-        default:
-            return 1
-        }
+    private var selectedTDD: TDDStats? {
+        selectedBucket.flatMap { bucket in tddStats.first { bucket.contains($0.date) } }
     }
 
     var body: some View {
@@ -87,49 +52,29 @@ struct TotalDailyDoseChart: View {
                     )
             }
         }
-        .onAppear {
-            scrollPosition = StatChartUtils.getInitialScrollPosition(for: selectedInterval)
-            // Delay the initial update to ensure scroll position has been processed
-            DispatchQueue.main.async {
-                updateAverages()
-                updateTotalDoses()
-            }
-        }
-        .onChange(of: scrollPosition) {
-            updateTimer.scheduleUpdate {
-                updateAverages()
-                if selectedInterval == .day {
-                    updateTotalDoses()
-                }
-            }
-        }
-        .onChange(of: selectedInterval) {
-            Task {
-                scrollPosition = StatChartUtils.getInitialScrollPosition(for: selectedInterval)
-                // Use async dispatch to ensure scroll position is updated before calculating averages
-                await MainActor.run {
-                    updateAverages()
-                    if selectedInterval == .day {
-                        updateTotalDoses()
-                    }
-                }
-            }
+        .onChange(of: selectedInterval, initial: true) {
+            scrollPosition = selectedInterval.latestWindow().lowerBound
         }
     }
 
     /// A view displaying the statistics summary including average TDD.
     private var statsView: some View {
-        HStack {
+        let window = window
+        let average = state.getCachedTDDAverages(for: window)
+
+        return HStack {
             if selectedInterval == .day {
+                let total = tddStats.filter { window.contains($0.date) }.reduce(0) { $0 + $1.amount }
+
                 Grid(alignment: .leading) {
                     GridRow {
                         Text("Average:")
-                        Text(currentAverage.formatted(.number.precision(.fractionLength(1))))
+                        Text(average.formatted(.number.precision(.fractionLength(1))))
                             + Text("\u{00A0}") + Text("U")
                     }
                     GridRow {
                         Text("Total:")
-                        Text(sumOfHourlyDoses.formatted(.number.precision(.fractionLength(1))))
+                        Text(total.formatted(.number.precision(.fractionLength(1))))
                             + Text("\u{00A0}") + Text("U")
                     }
                 }
@@ -137,34 +82,31 @@ struct TotalDailyDoseChart: View {
             } else {
                 Group {
                     Text("Average:")
-                    Text(currentAverage.formatted(.number.precision(.fractionLength(1))))
+                    Text(average.formatted(.number.precision(.fractionLength(1))))
                         + Text("\u{00A0}") + Text("U")
                 }
                 .font(.headline)
             }
             Spacer()
 
-            Text(
-                StatChartUtils
-                    .formatVisibleDateRange(from: visibleDateRange.start, to: visibleDateRange.end, for: selectedInterval)
-            )
-            .font(.callout)
-            .foregroundStyle(.secondary)
+            Text(selectedInterval.label(for: window))
+                .font(.callout)
+                .foregroundStyle(.secondary)
         }
     }
 
     /// A view displaying the bar chart for TDD statistics.
     private var chartsView: some View {
-        VStack(spacing: 0) { // Add a container view
+        VStack(spacing: 0) {
             Chart {
+                let unit = selectedInterval.unit
                 ForEach(tddStats) { stat in
-                    let isWeekend = Calendar.current.isDateInWeekend(stat.date)
-
+                    let opacity = StatChartUtils.opacity(for: stat.date, selected: selectedBucket)
                     BarMark(
-                        x: .value("Date", stat.date, unit: selectedInterval == .day ? .hour : .day),
+                        x: .value("Date", stat.date, unit: unit),
                         y: .value("Amount", stat.amount)
                     )
-                    .foregroundStyle(isWeekend ? Color.basal : Color.insulin)
+                    .foregroundStyle(Calendar.current.isDateInWeekend(stat.date) ? Color.basal : Color.insulin)
                     .annotation(position: .top) {
                         if selectedInterval == .week {
                             Text(stat.amount.formatted(.number.precision(.fractionLength(1))))
@@ -172,70 +114,14 @@ struct TotalDailyDoseChart: View {
                                 .foregroundColor(Color.primary)
                         }
                     }
-                    .opacity(
-                        selectedDate.map { date in
-                            StatChartUtils.isSameTimeUnit(stat.date, date, for: selectedInterval) ? 1 : 0.3
-                        } ?? 1
-                    )
-                }
-                // Dummy PointMark to force SwiftCharts to render a visible domain of 00:00-23:59
-                // i.e. single day from midnight to midnight
-                if selectedInterval == .day {
-                    let calendar = Calendar.current
-                    let midnight = calendar.startOfDay(for: Date())
-                    let nextMidnight = calendar.date(byAdding: .day, value: 1, to: midnight)!
-
-                    PointMark(
-                        x: .value("Time", nextMidnight),
-                        y: .value("Dummy", 0)
-                    )
-                    .opacity(0) // ensures dummy ChartContent is hidden                    }
-                }
-                // make it possible to also show a 3day avg
-                if selectedInterval == .week {
-                    let calendar = Calendar.current
-                    let midnight = calendar.startOfDay(for: Date())
-                    let nextMidnight = calendar.date(byAdding: .day, value: 5, to: midnight)!
-
-                    PointMark(
-                        x: .value("Time", nextMidnight),
-                        y: .value("Dummy", 0)
-                    )
-                    .opacity(0) // ensures dummy ChartContent is hidden
+                    .opacity(opacity)
                 }
 
-                // Line Chart for 3-Day Moving Average (Only in Weekly View)
-                if selectedInterval == .week {
+                if let movingAverage {
                     ForEach(tddStats) { stat in
                         LineMark(
                             x: .value("Date", stat.date, unit: .day),
-                            y: .value("\(String(describing: movingAverageWindowSize))-Day moving Avg of TDD", stat.movingAvgWeek)
-                        )
-                        .foregroundStyle(Color.primary.opacity(0.7))
-                        .lineStyle(StrokeStyle(lineWidth: 2, dash: [4, 4]))
-                        .interpolationMethod(.catmullRom)
-                    }
-                }
-
-                // Line Chart for 7-Day Moving Average (Only in Monthly View)
-                if selectedInterval == .month {
-                    ForEach(tddStats) { stat in
-                        LineMark(
-                            x: .value("Date", stat.date, unit: .day),
-                            y: .value("\(String(describing: movingAverageWindowSize))-Day moving Avg of TDD", stat.movingAvgMonth)
-                        )
-                        .foregroundStyle(Color.primary.opacity(0.7))
-                        .lineStyle(StrokeStyle(lineWidth: 2, dash: [4, 4]))
-                        .interpolationMethod(.catmullRom)
-                    }
-                }
-
-                // Line Chart for 21-Day Moving Average (3-Month View)
-                if selectedInterval == .total {
-                    ForEach(tddStats) { stat in
-                        LineMark(
-                            x: .value("Date", stat.date, unit: .day),
-                            y: .value("\(String(describing: movingAverageWindowSize))-Day moving Avg of TDD", stat.movingAvgTotal)
+                            y: .value("Moving Average", stat[keyPath: movingAverage])
                         )
                         .foregroundStyle(Color.primary.opacity(0.7))
                         .lineStyle(StrokeStyle(lineWidth: 2, dash: [4, 4]))
@@ -244,9 +130,7 @@ struct TotalDailyDoseChart: View {
                 }
 
                 // Selection popover outside of the ForEach loop!
-                if let selectedDate,
-                   let selectedTDD = getTDDForDate(selectedDate)
-                {
+                if let selectedDate, let selectedTDD {
                     RuleMark(
                         x: .value("Selected Date", selectedDate)
                     )
@@ -260,24 +144,10 @@ struct TotalDailyDoseChart: View {
                             selectedDate: selectedDate,
                             tdd: selectedTDD,
                             selectedInterval: selectedInterval,
-                            domain: visibleDateRange,
+                            window: window,
                             chartWidth: chartWidth
                         )
                     }
-                }
-
-                // Dummy PointMark to force SwiftCharts to render a visible domain of 00:00-23:59
-                // i.e. single day from midnight to midnight
-                if selectedInterval == .day {
-                    let calendar = Calendar.current
-                    let midnight = calendar.startOfDay(for: Date())
-                    let nextMidnight = calendar.date(byAdding: .day, value: 1, to: midnight)!
-
-                    PointMark(
-                        x: .value("Time", nextMidnight),
-                        y: .value("Dummy", 0)
-                    )
-                    .opacity(0) // ensures dummy ChartContent is hidden
                 }
             }
             .chartYAxis {
@@ -291,69 +161,29 @@ struct TotalDailyDoseChart: View {
                     }
                 }
             }
-            .chartXAxis {
-                AxisMarks(preset: .aligned, values: .stride(by: selectedInterval == .day ? .hour : .day)) { value in
-                    if let date = value.as(Date.self) {
-                        let day = Calendar.current.component(.day, from: date)
-                        let hour = Calendar.current.component(.hour, from: date)
-
-                        switch selectedInterval {
-                        case .day:
-                            if hour % 6 == 0 { // Show only every 6 hours
-                                AxisValueLabel(format: StatChartUtils.dateFormat(for: selectedInterval), centered: true)
-                                    .font(.footnote)
-                                AxisGridLine()
-                            }
-                        case .month:
-                            let weekday = calendar.component(.weekday, from: date)
-                            if weekday == calendar.firstWeekday { // Only show the first day of the week
-                                AxisValueLabel(format: StatChartUtils.dateFormat(for: selectedInterval), centered: true)
-                                    .font(.footnote)
-                                AxisGridLine()
-                            }
-                        case .total:
-                            // Show start of every month
-                            if day == 1 {
-                                AxisValueLabel(format: StatChartUtils.dateFormat(for: selectedInterval), centered: true)
-                                    .font(.footnote)
-                                AxisGridLine()
-                            }
-                        default:
-                            AxisValueLabel(format: StatChartUtils.dateFormat(for: selectedInterval), centered: true)
-                                .font(.footnote)
-                            AxisGridLine()
-                        }
-                    }
-                }
-            }
-            .chartScrollableAxes(.horizontal)
-            .chartXSelection(value: $selectedDate.animation(.easeInOut))
-            .chartScrollPosition(x: $scrollPosition)
-            .chartScrollTargetBehavior(
-                .valueAligned(
-                    matching: selectedInterval == .day ?
-                        DateComponents(minute: 0) :
-                        DateComponents(hour: 0),
-                    majorAlignment: .matching(StatChartUtils.alignmentComponents(for: selectedInterval))
-                )
+            .statsScrolling(
+                selectedInterval,
+                position: $scrollPosition,
+                from: tddStats.first?.date,
+                trailingDays: trailingDays
             )
-            .chartXVisibleDomain(length: StatChartUtils.visibleDomainLength(for: selectedInterval))
+            .chartXSelection(value: $selectedDate.animation(.easeInOut))
             .frame(height: 250)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text("Total daily dose bar chart"))
-            if let windowSize = movingAverageWindowSize {
+
+            if movingAverage != nil {
                 HStack {
                     GeometryReader { geometry in
                         Path { path in
-                            let width = geometry.size.width
                             let height = geometry.size.height * 0.5
                             path.move(to: CGPoint(x: 0, y: height))
-                            path.addLine(to: CGPoint(x: width, y: height))
+                            path.addLine(to: CGPoint(x: geometry.size.width, y: height))
                         }
                         .stroke(Color.primary.opacity(0.7), style: StrokeStyle(lineWidth: 2, dash: [4, 4]))
                     }
                     .frame(width: 20, height: 10)
-                    Text("\(windowSize)-Day Moving Average of TDD")
+                    Text("\(Stat.StateModel.windowSizeAverages(for: selectedInterval))-Day Moving Average of TDD")
                         .font(.caption)
                         .foregroundColor(.secondary)
                     Spacer()
@@ -363,10 +193,19 @@ struct TotalDailyDoseChart: View {
         }
     }
 
-    /// Determines the moving average window size based on the selected duration.
-    /// Determines the moving average window size based on the selected interval.
-    private var movingAverageWindowSize: Int? {
-        Stat.StateModel.windowSizeAverages(for: selectedInterval)
+    private var movingAverage: KeyPath<TDDStats, Double>? {
+        switch selectedInterval {
+        case .day: return nil
+        case .week: return \.movingAvgWeek
+        case .month,
+             .twoWeeks: return \.movingAvgMonth
+        case .total: return \.movingAvgTotal
+        }
+    }
+
+    /// Empty days after today, so the week window can be scrolled onto the last 3 days and their average.
+    private var trailingDays: Int {
+        selectedInterval == .week ? 4 : 0
     }
 }
 
@@ -381,7 +220,7 @@ private struct TDDSelectionPopover: View {
     let selectedDate: Date
     let tdd: TDDStats
     let selectedInterval: Stat.StateModel.StatsTimeInterval
-    let domain: (start: Date, end: Date)
+    let window: Range<Date>
     let chartWidth: CGFloat
 
     @State private var popoverSize: CGSize = .zero
@@ -397,17 +236,17 @@ private struct TDDSelectionPopover: View {
     }
 
     private func xOffset() -> CGFloat {
-        // If the selected date is outside the visible domain, hide the popover
-        guard selectedDate >= domain.start && selectedDate <= domain.end else { return 0 }
+        // If the selected date is outside the visible window, hide the popover
+        guard window.contains(selectedDate) else { return 0 }
 
-        let domainDuration = domain.end.timeIntervalSince(domain.start)
+        let domainDuration = window.upperBound.timeIntervalSince(window.lowerBound)
         guard domainDuration > 0, chartWidth > 0 else { return 0 }
 
         let popoverWidth = popoverSize.width
         let padding: CGFloat = 10 // Padding from screen edges
 
         // Convert dates to pixel'd x-position
-        let dateFraction = selectedDate.timeIntervalSince(domain.start) / domainDuration
+        let dateFraction = selectedDate.timeIntervalSince(window.lowerBound) / domainDuration
         let x_selected = dateFraction * chartWidth
 
         // Calculate popover edges
@@ -463,7 +302,7 @@ private struct TDDSelectionPopover: View {
         )
         // Apply calculated xOffset to keep within bounds
         .offset(x: xOffset(), y: 0)
-        // Hide popover if selected date is outside visible domain
-        .opacity(selectedDate >= domain.start && selectedDate <= domain.end ? 1 : 0)
+        // Hide popover if selected date is outside the visible window
+        .opacity(window.contains(selectedDate) ? 1 : 0)
     }
 }

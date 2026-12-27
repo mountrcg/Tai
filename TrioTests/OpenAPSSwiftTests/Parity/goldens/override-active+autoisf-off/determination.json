@@ -167,7 +167,7 @@
       104
     ]
   },
-  "reason" : "Ins.Req:, 0.7, SMB Del.Ratio:, 0.5, autosens:, 1, autoISF disabled, Standard, COB: 0, Dev: 54, BGI: -3, CR: 12→9.2, Target: 90, minPredBG 120, minGuardBG 128, IOBpredBG 112, UAMpredBG 128; Eventual BG 128 >= 90,  insulinReq 0.7; setting 30m low temp of 0.77U/h. Microbolusing 0.35U.  30m left and 0.75 ~ req 0.775U/hr: no temp required",
+  "reason" : "Ins.Req:, 0.7, SMB Del.Ratio:, 0.5, autosens:, 1, autoISF disabled, Standard, COB: 0, Dev: 54, BGI: -3, CR: 12→9.2, Target: 90, minPredBG 120, minGuardBG 128, IOBpredBG 112, UAMpredBG 128; Eventual BG 128 >= 90,  insulinReq 0.7; setting 30m low temp of 0.775U/h. Microbolusing 0.35U.  30m left and 0.75 ~ req 0.775U/hr: no temp required",
   "received" : false,
   "sensitivityRatio" : 1,
   "temp" : "absolute",
