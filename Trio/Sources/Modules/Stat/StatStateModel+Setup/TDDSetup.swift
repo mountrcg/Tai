@@ -9,9 +9,9 @@ struct TDDStats: Identifiable {
     /// Total insulin in units
     let amount: Double
     /// different moving average of insulin
-    let movingAvgWeek: Double
-    let movingAvgMonth: Double
-    let movingAvgTotal: Double
+    let movingAvgWeek: Double = 0
+    let movingAvgMonth: Double = 0
+    let movingAvgTotal: Double = 0
     /// Bolus part of `amount`, when stored
     var bolus: Double? = nil
 }
