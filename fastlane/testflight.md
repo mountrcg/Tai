@@ -9,7 +9,7 @@ These instructions allow you to build Tai without having access to a Mac.
 
 ## **Building and Updating**
 >
-> Tai builds on a schedule again. "4. Build Tai" runs automatically every Wednesday (UTC 06:43): it builds whenever your fork has new commits to sync, and in any case on the second Wednesday of each month so your TestFlight build does not expire. You can still run "4. Build Tai" yourself whenever you want a new version.
+> Tai builds on a schedule again. "4. Build Tai" runs automatically every Wednesday (UTC 06:43): it builds whenever your fork has new commits to sync, and in any case on the second occurrence of its scheduled weekday each month so your TestFlight build does not expire. The "second Wednesday" here describes this development branch's Wednesday cron; because scheduled workflows only run on the default branch (`main`, whose schedule runs Thursday — see below), the monthly build currently falls on the second Thursday. You can still run "4. Build Tai" yourself whenever you want a new version.
 >
 > GitHub runs scheduled workflows only on a repository's default branch. On mountrcg/tai that branch is `main`, whose schedule runs on Thursday (UTC 23:27); the Wednesday schedule above is defined on the development branch and does not take effect until it is merged into the default branch. Syncing a development branch by itself does not change when your fork builds.
 >
@@ -266,7 +266,7 @@ If you want to decide yourself when your fork gets the latest changes, add a rep
 
 ### Turn off the monthly build
 
-The `SCHEDULED_BUILD` variable gates the monthly scheduled build. When it is unset (or any value other than `false`), "4. Build Tai" makes a build on the second Wednesday of each month even when nothing new was synced, so your TestFlight build does not expire (see the `build` and `cancel_when_no_build` jobs in `.github/workflows/build_trio.yml`, which both read `vars.SCHEDULED_BUILD`). Add a repository variable named `SCHEDULED_BUILD` with the value `false` to turn that monthly build off; the sync-triggered build still runs unless you also disable `SCHEDULED_SYNC`. Either way, the schedule is only active on your fork's default branch.
+The `SCHEDULED_BUILD` variable gates the monthly scheduled build. When it is unset (or any value other than `false`), "4. Build Tai" makes a build on the second occurrence of its scheduled weekday each month even when nothing new was synced, so your TestFlight build does not expire. The "second Wednesday" matches this development branch's Wednesday cron; on the current default branch (`main`, scheduled on Thursday) that monthly build falls on the second Thursday (see the `build` and `cancel_when_no_build` jobs in `.github/workflows/build_trio.yml`, which both read `vars.SCHEDULED_BUILD`). Add a repository variable named `SCHEDULED_BUILD` with the value `false` to turn that monthly build off; the sync-triggered build still runs unless you also disable `SCHEDULED_SYNC`. Either way, the schedule is only active on your fork's default branch.
 
 ### How to configure a variable
 

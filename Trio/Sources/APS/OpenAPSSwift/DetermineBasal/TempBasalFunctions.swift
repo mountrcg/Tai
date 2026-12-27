@@ -111,6 +111,13 @@ enum TempBasalFunctions {
             determination.reason = keto.reason + determination.reason
         }
 
+        // KetoProtect's floor (up to 2 U/hr) can raise the rate back above maxSafeBasal after the
+        // initial cap. Re-floor onto the grid at or below the cap so a conflicting keto floor cannot
+        // defeat the safety cap; passing the cap floors (never ties up, e.g. 1.03 -> 1.00 not 1.05).
+        if suggestedRate > maxSafeBasal {
+            suggestedRate = roundBasal(profile: profile, basalRate: maxSafeBasal, maxSafeBasal: maxSafeBasal)
+        }
+
         if Decimal(currentTemp.duration) > (duration - 10),
            currentTemp.duration <= 120,
            suggestedRate <= currentTemp.rate * 1.2,
