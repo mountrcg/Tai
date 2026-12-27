@@ -96,9 +96,9 @@ import Testing
     @Test("Average TDD uses the stored bolus split") func averageTDDSplit() throws {
         let date = Date()
         let average = try #require(Stat.StateModel.averageTDD(of: [
-            TDDStats(date: date, amount: 40, bolus: 25),
-            TDDStats(date: date, amount: 0, bolus: 0),
-            TDDStats(date: date, amount: 50, bolus: 30)
+            TDDStats(date: date, amount: 40, movingAvgWeek: 0, movingAvgMonth: 0, movingAvgTotal: 0, bolus: 25),
+            TDDStats(date: date, amount: 0, movingAvgWeek: 0, movingAvgMonth: 0, movingAvgTotal: 0, bolus: 0),
+            TDDStats(date: date, amount: 50, movingAvgWeek: 0, movingAvgMonth: 0, movingAvgTotal: 0, bolus: 30)
         ]))
         #expect(average.total == 45)
         #expect(average.bolus == 27.5)
@@ -107,8 +107,8 @@ import Testing
     @Test("Average TDD has no bolus when a day lacks it") func averageTDDMissingBolus() throws {
         let date = Date()
         let average = try #require(Stat.StateModel.averageTDD(of: [
-            TDDStats(date: date, amount: 40, bolus: 25),
-            TDDStats(date: date, amount: 50)
+            TDDStats(date: date, amount: 40, movingAvgWeek: 0, movingAvgMonth: 0, movingAvgTotal: 0, bolus: 25),
+            TDDStats(date: date, amount: 50, movingAvgWeek: 0, movingAvgMonth: 0, movingAvgTotal: 0)
         ]))
         #expect(average.total == 45)
         #expect(average.bolus == nil)
