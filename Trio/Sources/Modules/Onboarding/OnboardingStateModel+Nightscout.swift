@@ -35,6 +35,7 @@ extension Onboarding.StateModel {
             } receiveValue: {
                 self.keychain.setValue(self.nightscoutUrl, forKey: NightscoutConfig.Config.urlKey)
                 self.keychain.setValue(self.nightscoutSecret, forKey: NightscoutConfig.Config.secretKey)
+                NightscoutObjectIdStore.shared.snapshot()
                 self.isConnectedToNS = true
             }
             .store(in: &lifetime)
@@ -164,7 +165,7 @@ extension Onboarding.StateModel {
             await MainActor.run {
                 self.nightscoutImportError = NightscoutImportError(message: error.localizedDescription)
                 self.nightscoutImportStatus = .failed
-                debug(.service, "Settings import failed with error: \(error)")
+                warning(.settings, "Importing settings from Nightscout failed", error: error)
             }
         }
     }

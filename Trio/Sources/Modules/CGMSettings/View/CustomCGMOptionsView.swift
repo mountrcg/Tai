@@ -86,35 +86,26 @@ extension CGMSettings {
                         if cgmCurrent.type == .nightscout {
                             nightscoutSection
                         } else if cgmCurrent.type == .xdrip {
-                            xDripConfigurationSection
-                        }
-
-                        if cgmCurrent.type == .simulator {
+                            XDrip4iOSSettingsView(
+                                state: state,
+                                cgmCurrent: cgmCurrent,
+                                openApp: openApp
+                            )
+                        } else if cgmCurrent.type == .simulator {
                             simulatorConfigurationSection
                         }
 
-                        if let appURL = cgmCurrent.type.appURL {
+                        if cgmCurrent.type != .xdrip, let appURL = cgmCurrent.type.appURL {
                             Section {
-                                Button {
-                                    UIApplication.shared.open(appURL, options: [:]) { success in
-                                        if !success {
-                                            warnOpenFailed(
-                                                identifier: "cgm.app.open.failed",
-                                                title: String(localized: "Open failed"),
-                                                body: String(localized: "Unable to open the app")
-                                            )
-                                        }
-                                    }
-                                }
-
-                                label: {
+                                Button { openApp(appURL) } label: {
                                     Label(
                                         "Open \(cgmCurrent.displayName)",
                                         systemImage: "waveform.path.ecg.rectangle"
                                     ).font(.title3)
-                                        .padding() }
-                                    .frame(maxWidth: .infinity, alignment: .center)
-                                    .buttonStyle(.bordered)
+                                        .padding()
+                                }
+                                .frame(maxWidth: .infinity, alignment: .center)
+                                .buttonStyle(.bordered)
                             }.listRowBackground(Color.clear)
                         }
                     }
@@ -152,6 +143,18 @@ extension CGMSettings {
                     if cgmCurrent.type == .simulator {
                         initializeSimulatorSettings()
                     }
+                }
+            }
+        }
+
+        private func openApp(_ url: URL) {
+            UIApplication.shared.open(url, options: [:]) { success in
+                if !success {
+                    warnOpenFailed(
+                        identifier: "cgm.app.open.failed",
+                        title: String(localized: "Open failed"),
+                        body: String(localized: "Unable to open the app")
+                    )
                 }
             }
         }
@@ -206,47 +209,6 @@ extension CGMSettings {
                     .listRowBackground(Color.clear)
                 }
             }
-        }
-
-        var xDripConfigurationSection: some View {
-            Section(
-                header: Text("Configuration"),
-                content: {
-                    VStack(alignment: .leading) {
-                        if let cgmTransmitterDeviceAddress = UserDefaults.standard
-                            .cgmTransmitterDeviceAddress
-                        {
-                            Text("CGM address :").padding(.top)
-                            Text(cgmTransmitterDeviceAddress)
-                        } else {
-                            Text("CGM is not used as heartbeat.").padding(.top)
-                        }
-
-                        HStack(alignment: .center) {
-                            Text(
-                                "A heartbeat tells Trio to start a loop cycle. This is required for closed loop."
-                            )
-                            .font(.footnote)
-                            .foregroundStyle(Color.secondary)
-                            .lineLimit(nil)
-                            Spacer()
-                        }.padding(.vertical)
-
-                        if let link = cgmCurrent.type.externalLink {
-                            Button {
-                                UIApplication.shared.open(link, options: [:], completionHandler: nil)
-                            } label: {
-                                HStack {
-                                    Text("About this source")
-                                    Spacer()
-                                    Image(systemName: "chevron.right")
-                                }
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                    }
-                }
-            ).listRowBackground(Color.chart)
         }
 
         var simulatorConfigurationSection: some View {
@@ -334,7 +296,7 @@ extension CGMSettings {
 
                                 Spacer()
 
-                                Text(state.units == .mgdL ? centerValue.description : centerValue.formattedAsMmolL).bold()
+                                Text(centerValue.formatted(for: state.units)).bold()
 
                                 Text(state.units.rawValue).foregroundStyle(Color.secondary)
                             }.padding(.top)
@@ -362,7 +324,7 @@ extension CGMSettings {
                                 Spacer()
 
                                 Text("±")
-                                Text(state.units == .mgdL ? amplitude.description : amplitude.formattedAsMmolL).bold()
+                                Text(amplitude.formatted(for: state.units)).bold()
 
                                 Text(state.units.rawValue).foregroundStyle(Color.secondary)
                             }.padding(.top)
@@ -375,7 +337,7 @@ extension CGMSettings {
                                 .padding(.vertical)
 
                             Text(
-                                "Range: \(state.units == .mgdL ? (centerValue - amplitude).description : (centerValue - amplitude).formattedAsMmolL)–\(state.units == .mgdL ? (centerValue + amplitude).description : (centerValue + amplitude).formattedAsMmolL) \(state.units.rawValue)"
+                                "Range: \((centerValue - amplitude).formatted(for: state.units))–\((centerValue + amplitude).formatted(for: state.units)) \(state.units.rawValue)"
                             )
                             .bold()
                             .font(.footnote)
@@ -426,7 +388,7 @@ extension CGMSettings {
 
                                 Text("±")
 
-                                Text(state.units == .mgdL ? noiseAmplitude.description : noiseAmplitude.formattedAsMmolL).bold()
+                                Text(noiseAmplitude.formatted(for: state.units)).bold()
 
                                 Text(state.units.rawValue).foregroundStyle(Color.secondary)
                             }.padding(.top)
@@ -461,7 +423,7 @@ extension CGMSettings {
                             Slider(value: $workInterval, in: 60 ... 300, step: 30)
                                 .accentColor(.accentColor)
                                 .onChange(of: workInterval) { _, newValue in
-                                    print("Setting work interval to: \(newValue) seconds")
+                                    debug(.cgm, "Glucose simulator interval set to \(Int(newValue)) s")
                                     UserDefaults.standard.set(newValue, forKey: "GlucoseSimulator_WorkInterval")
                                 }
                                 .padding(.vertical)
@@ -492,7 +454,7 @@ extension CGMSettings {
                     })
                         .frame(maxWidth: .infinity, alignment: .center)
                         .tint(.white)
-                }.listRowBackground(Color.accentColor)
+                }.listRowBackground(Color(.systemBlue))
 
             }.listSectionSpacing(sectionSpacing)
         }
@@ -500,12 +462,13 @@ extension CGMSettings {
         var stickyDeleteButton: some View {
             ZStack {
                 Rectangle()
-                    .frame(width: UIScreen.main.bounds.width, height: 120)
+                    .frame(height: 120)
                     .foregroundStyle(colorScheme == .dark ? Color.bgDarkerDarkBlue : Color.white)
                     .background(.thinMaterial)
                     .opacity(0.8)
                     .clipShape(Rectangle())
                     .padding(.bottom, -55)
+                    .ignoresSafeArea(edges: .horizontal)
 
                 Button(action: {
                     shouldDisplayDeletionConfirmation.toggle()
@@ -514,7 +477,8 @@ extension CGMSettings {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .padding(10)
                 })
-                    .frame(width: UIScreen.main.bounds.width * 0.9, height: 40, alignment: .center)
+                    .containerRelativeFrame(.horizontal) { width, _ in width * 0.9 }
+                    .frame(height: 40)
                     .background(Color(.systemRed))
                     .tint(.white)
                     .clipShape(RoundedRectangle(cornerRadius: 8))

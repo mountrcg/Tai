@@ -16,8 +16,7 @@ class PickerSettingsProvider: ObservableObject, Injectable {
     var preferences: Preferences { settingsManager.preferences }
 
     var settings: DecimalPickerSettings {
-        let bolusIncrementValue = preferences.bolusIncrement
-        return DecimalPickerSettings(bolusIncrementValue: bolusIncrementValue)
+        DecimalPickerSettings(bolusIncrementValue: preferences.bolusIncrement, basalIncrementValue: preferences.basalIncrement)
     }
 
     /// Looks up a `PickerSetting` by its `DecimalPickerSettings` property name. Used by views that
@@ -42,6 +41,7 @@ class PickerSettingsProvider: ObservableObject, Injectable {
         case "fattyMealFactor": return s.fattyMealFactor
         case "sweetMealFactor": return s.sweetMealFactor
         case "maxIOB": return s.maxIOB
+        case "mealTimeReminderPreset": return s.mealTimeReminderPreset
         case "maxDailySafetyMultiplier": return s.maxDailySafetyMultiplier
         case "currentBasalSafetyMultiplier": return s.currentBasalSafetyMultiplier
         case "autosensMax": return s.autosensMax
@@ -143,6 +143,7 @@ struct DecimalPickerSettings {
     var overrideFactor = PickerSetting(value: 0.8, step: 0.05, min: 0.05, max: 1.5, type: PickerSetting.PickerSettingType.factor)
     var fattyMealFactor = PickerSetting(value: 0.7, step: 0.05, min: 0.05, max: 1, type: PickerSetting.PickerSettingType.factor)
     var sweetMealFactor = PickerSetting(value: 1, step: 0.05, min: 0.05, max: 2, type: PickerSetting.PickerSettingType.factor)
+    var mealTimeReminderPreset = PickerSetting(value: 10, step: 1, min: 1, max: 60, type: PickerSetting.PickerSettingType.minute)
 
     // maxIOB now uses calculated step based on bolusIncrement
     var maxIOB: PickerSetting
@@ -356,8 +357,7 @@ struct DecimalPickerSettings {
         type: PickerSetting.PickerSettingType.insulinUnit
     )
 
-    // Initializer that accepts bolusIncrementValue for dynamic step calculation
-    init(bolusIncrementValue: Decimal = 0.1) {
+    init(bolusIncrementValue: Decimal = 0.1, basalIncrementValue: Decimal = 0.05) {
         // Initialize maxIOB with step size based on bolusIncrement * 10, but cap at 1.0
         let calculatedStep = bolusIncrementValue * 10
         let maxIOBStep = min(calculatedStep, 1.0)
@@ -379,7 +379,8 @@ struct DecimalPickerSettings {
             type: PickerSetting.PickerSettingType.insulinUnit
         )
 
-        let maxBasalStep = min(calculatedStep, 0.5)
+        // A U/h limit follows the basal step; bolus and basal steps differ on most pumps.
+        let maxBasalStep = min(basalIncrementValue * 10, 0.5)
         maxBasal = PickerSetting(
             value: 10,
             step: maxBasalStep,

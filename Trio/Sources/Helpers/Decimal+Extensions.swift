@@ -109,6 +109,27 @@ extension Decimal {
         let divisor = pow(10.0, Double(places))
         return (Double(self) * divisor).rounded() / divisor
     }
+
+    /// The closest of `rates` to this value, ties resolved upward, with zero seeding the search so
+    /// a value below every entry still resolves to a deliverable rate — the rule
+    /// `TempBasalFunctions.roundBasal` applies to basal rates.
+    func nearestSupportedBasalRate(in rates: [Decimal]) -> Decimal {
+        rates.reduce(0) { nearest, rate in
+            let distance = abs(rate - self)
+            let nearestDistance = abs(nearest - self)
+            return distance < nearestDistance || (distance == nearestDistance && rate > nearest) ? rate : nearest
+        }
+    }
+
+    /// The highest of `rates` at or below this value, with zero seeding the search so a value below
+    /// every entry still resolves to a deliverable zero temp. Floors a rate capped to an off-grid
+    /// maxSafeBasal onto a grid point at or below the cap, so `TempBasalFunctions.roundBasal` never
+    /// rounds a capped rate up past the cap.
+    func flooredToSupportedBasalRate(in rates: [Decimal]) -> Decimal {
+        rates.reduce(0) { highest, rate in
+            rate <= self && rate > highest ? rate : highest
+        }
+    }
 }
 
 // MARK: - Double Initializer for Decimal

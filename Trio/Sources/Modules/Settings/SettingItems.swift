@@ -104,7 +104,7 @@ enum SettingItems {
         SettingItem(
             title: "Apple Watch",
             view: .watch,
-            searchContents: ["Display on Watch", "Show Protein and Fat", "Confirm Bolus Faster"],
+            searchContents: ["Display on Watch", "Show Protein and Fat", "Confirm Bolus Faster", "Watch Usage Mode"],
             path: ["Devices", "Smart Watch", "Apple Watch"]
         ),
         SettingItem(
@@ -347,13 +347,16 @@ enum SettingItems {
                 "Reduced Bolus Factor",
                 "Enable Super Bolus",
                 "Super Bolus Factor",
-                "Very Low Glucose Warning"
+                "Very Low Glucose Warning",
+                "Enable Meal-Time Reminder Option",
+                "Remind Me to Eat"
             ],
             scrollTargetLabels: [
                 "Enable Reduced Bolus Factor": "Enable Reduced Bolus Option",
                 "Reduced Bolus Factor": "Enable Reduced Bolus Option",
                 "Enable Super Bolus": "Enable Super Bolus Option",
-                "Super Bolus Factor": "Enable Super Bolus Option"
+                "Super Bolus Factor": "Enable Super Bolus Option",
+                "Remind Me to Eat": "Enable Meal-Time Reminder Option"
             ],
             path: ["Features", "Treatments", "Bolus Calculator"]
         ),
@@ -431,26 +434,33 @@ enum SettingItems {
                 "Dark Scheme",
                 "Light Scheme",
                 "Glucose Color Scheme",
+                "TIR Lower Threshold",
+                "Standard Lower Threshold",
+                "Extended Lower Threshold",
                 "Time in Range Type",
                 "Time in Tight Range (TITR)",
                 "Time in Normoglycemia (TING)",
                 "Require Adjustments Confirmation",
                 "Show CGM Status Around Bobble",
                 "CGM Status",
-                "Bobble"
+                "Bobble",
+                "Home Statistics Range"
             ],
             scrollTargetLabels: [
                 "Show Y-Axis Grid Lines": "Show X-Axis Grid Lines",
                 "Show COB-IOB Chart": "Show X-Axis Grid Lines",
                 "Show Glucose Peaks": "Show X-Axis Grid Lines",
                 "X-Axis Interval Step": "Show X-Axis Grid Lines",
-                "Time in Tight Range (TITR)": "Time in Range Type",
-                "Time in Normoglycemia (TING)": "Time in Range Type",
                 "High Threshold": "Low Threshold",
                 "Cone": "Forecast Display Type",
                 "Lines": "Forecast Display Type",
                 "Dark Mode": "Appearance",
                 "Light Mode": "Appearance",
+                "Standard Lower Threshold": "TIR Lower Threshold",
+                "Extended Lower Threshold": "TIR Lower Threshold",
+                "Time in Range Type": "TIR Lower Threshold",
+                "Time in Tight Range (TITR)": "TIR Lower Threshold",
+                "Time in Normoglycemia (TING)": "TIR Lower Threshold",
                 "Dark Scheme": "Appearance",
                 "Light Scheme": "Appearance",
                 "Carbs Required Threshold": "Show Carbs Required Badge",
@@ -525,7 +535,8 @@ enum SettingItems {
             view: .liveActivitySettings,
             searchContents: [
                 "Enable Live Activity",
-                "Lock Screen Widget Style"
+                "Lock Screen Widget Style",
+                "Widget Configuration"
             ],
             path: ["Notifications", "Live Activity"]
         ),

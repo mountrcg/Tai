@@ -7,49 +7,49 @@
       "localizations" : {
         "bg" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Trio"
           }
         },
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Trio"
           }
         },
         "da" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "new",
             "value" : "Trio"
           }
         },
         "de" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Trio"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Tai"
+            "value" : "Trio"
           }
         },
         "es" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "new",
             "value" : "Trio"
           }
         },
         "fr" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Trio"
           }
         },
         "he" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "new",
             "value" : "Trio"
           }
         },
@@ -61,73 +61,79 @@
         },
         "ko" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Trio"
           }
         },
         "nb-NO" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Trio"
           }
         },
         "nl" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Trio"
           }
         },
         "pl" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Trio"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Trio"
           }
         },
         "ro" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Trio"
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Trio"
           }
         },
         "sv" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "new",
             "value" : "Trio"
           }
         },
         "tr" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "new",
             "value" : "Trio"
           }
         },
         "uk" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "new",
             "value" : "Trio"
           }
         },
         "vi" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
+            "value" : "Trio"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
             "value" : "Trio"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Trio"
           }
         }
@@ -139,127 +145,133 @@
       "localizations" : {
         "bg" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Trio"
           }
         },
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Trio"
           }
         },
         "da" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "new",
             "value" : "Trio"
           }
         },
         "de" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Trios"
+            "state" : "translated",
+            "value" : "Trio"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Tai"
+            "value" : "Trio"
           }
         },
         "es" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "new",
             "value" : "Trio"
           }
         },
         "fr" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Trio"
           }
         },
         "he" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "new",
             "value" : "Trio"
           }
         },
         "it" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Trio"
           }
         },
         "ko" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Trio"
           }
         },
         "nb-NO" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Trio"
           }
         },
         "nl" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Trio"
           }
         },
         "pl" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Trio"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Trio"
           }
         },
         "ro" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Trio"
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Trio"
           }
         },
         "sv" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "new",
             "value" : "Trio"
           }
         },
         "tr" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "new",
             "value" : "Trio"
           }
         },
         "uk" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "new",
             "value" : "Trio"
           }
         },
         "vi" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
+            "value" : "Trio"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
             "value" : "Trio"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Trio"
           }
         }
@@ -349,20 +361,20 @@
         },
         "pt-PT" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "NFC is used to scan Libre sensors."
+            "state" : "translated",
+            "value" : "O NFC é usado para ler sensores Libre."
           }
         },
         "ro" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "NFC is used to scan Libre sensors."
+            "state" : "translated",
+            "value" : "NFC este folosit pentru a scana senzorii Libre."
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "NFC is used to scan Libre sensors."
+            "state" : "translated",
+            "value" : "NFC используется для сканирования сенсоров Libre."
           }
         },
         "sv" : {
@@ -373,8 +385,8 @@
         },
         "tr" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "NFC is used to scan Libre sensors."
+            "state" : "translated",
+            "value" : "NFC, Libre sensörlerini taramak için kullanılır."
           }
         },
         "uk" : {
@@ -415,8 +427,8 @@
         },
         "cs" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Trio uses alarms so urgent glucose and pump alerts can reach you even when your phone is silenced or a Focus is on."
+            "state" : "translated",
+            "value" : "Trio používá alarmy, aby vás naléhavá upozornění na glykémii a inzulinovou pumpu zastihla i při ztlumeném telefonu nebo zapnutém režimu Soustředění."
           }
         },
         "da" : {
@@ -427,8 +439,8 @@
         },
         "de" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Trio uses alarms so urgent glucose and pump alerts can reach you even when your phone is silenced or a Focus is on."
+            "state" : "translated",
+            "value" : "Trio nutzt Alarme, damit dich dringende Glukose- und Pumpen-Warnmeldungen auch dann erreichen, wenn dein Telefon stummgeschaltet ist oder ein Fokus-Modus aktiv ist."
           }
         },
         "en" : {
@@ -445,8 +457,8 @@
         },
         "fr" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Trio uses alarms so urgent glucose and pump alerts can reach you even when your phone is silenced or a Focus is on."
+            "state" : "translated",
+            "value" : "Trio utilise des alarmes afin que les alertes urgentes de glucose et de pompe puissent vous parvenir même lorsque votre téléphone est en mode Silence ou qu'un mode Concentration est activé."
           }
         },
         "he" : {
@@ -463,8 +475,8 @@
         },
         "ko" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Trio uses alarms so urgent glucose and pump alerts can reach you even when your phone is silenced or a Focus is on."
+            "state" : "translated",
+            "value" : "Trio는 휴대폰 소리가 꺼진 상태나 '집중 모드' 사용 중에도 긴급한 혈당 및 펌프 경고가 사용자에게 전달되도록 알림 기능을 사용합니다."
           }
         },
         "nb-NO" : {
@@ -475,32 +487,32 @@
         },
         "nl" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Trio uses alarms so urgent glucose and pump alerts can reach you even when your phone is silenced or a Focus is on."
+            "state" : "translated",
+            "value" : "Trio maakt gebruik van alarmen, zodat je dringende glucose- en pompwaarschuwingen kunt ontvangen zelfs als je telefoon wordt uitgezet of een Focus is ingeschakeld."
           }
         },
         "pl" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Trio uses alarms so urgent glucose and pump alerts can reach you even when your phone is silenced or a Focus is on."
+            "state" : "translated",
+            "value" : "Trio wykorzystuje alarmy, dzięki którym pilne powiadomienia dotyczące poziomu glikemii oraz alerty z pompy dotrą do Ciebie nawet wtedy, gdy telefon jest wyciszony lub włączony jest tryb skupienia."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Trio uses alarms so urgent glucose and pump alerts can reach you even when your phone is silenced or a Focus is on."
+            "state" : "translated",
+            "value" : "O Trio usa alarmes para que alertas urgentes de glicose e da bomba cheguem até você mesmo quando o telefone estiver no silencioso ou com um modo Foco ativado."
           }
         },
         "ro" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Trio uses alarms so urgent glucose and pump alerts can reach you even when your phone is silenced or a Focus is on."
+            "state" : "translated",
+            "value" : "Trio folosește alarme astfel încât alertele urgente de glicemie și de pompă să vă poată alerta chiar și atunci când telefonul este pe silențios sau vreun mod de concentrare este pornit."
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Trio uses alarms so urgent glucose and pump alerts can reach you even when your phone is silenced or a Focus is on."
+            "state" : "translated",
+            "value" : "Трио использует сигналы тревоги, так что срочные предупреждения о глюкозе и помпе могут дойти до вас, даже если ваш телефон заглушен или Фокус включен."
           }
         },
         "sv" : {
@@ -511,8 +523,8 @@
         },
         "tr" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Trio uses alarms so urgent glucose and pump alerts can reach you even when your phone is silenced or a Focus is on."
+            "state" : "translated",
+            "value" : "Trio, acil glukoz ve pompa uyarılarının telefonunuz sessizdeyken veya bir Odak etkinken bile size ulaşabilmesi için alarmları kullanır."
           }
         },
         "uk" : {
@@ -523,20 +535,20 @@
         },
         "vi" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Trio uses alarms so urgent glucose and pump alerts can reach you even when your phone is silenced or a Focus is on."
+            "state" : "translated",
+            "value" : "Trio sử dụng báo thức để các cảnh báo khẩn cấp về đường huyết và bơm có thể đến được với bạn ngay cả khi điện thoại đang ở chế độ im lặng hoặc đang bật Chế độ Tập trung."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Trio uses alarms so urgent glucose and pump alerts can reach you even when your phone is silenced or a Focus is on."
+            "state" : "translated",
+            "value" : "Trio 使用独立告警机制，即使手机静音或者开启专注模式，紧急血糖告警与泵体告警依然能够送达你。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Trio uses alarms so urgent glucose and pump alerts can reach you even when your phone is silenced or a Focus is on."
+            "state" : "translated",
+            "value" : "Trio 使用警報，讓緊急血糖與幫浦警示即使在你的手機為靜音或啟用 Focus 時，也能傳達給你。"
           }
         }
       }
@@ -584,7 +596,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le Bluetooth est utilisé pour communiquer avec les pompes à insuline et les Capteurs de Glucose en Continu (CGM)"
+            "value" : "Le Bluetooth est utilisé pour communiquer avec les pompes à insuline et les capteurs de glucose en continu (CGM)"
           }
         },
         "he" : {
@@ -625,20 +637,20 @@
         },
         "pt-PT" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Bluetooth is used to communicate with insulin pump and continuous glucose monitor devices"
+            "state" : "translated",
+            "value" : "O Bluetooth é usado para se comunicar com a bomba de insulina e dispositivos de monitoramento contínuo de glicose"
           }
         },
         "ro" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Bluetooth is used to communicate with insulin pump and continuous glucose monitor devices"
+            "state" : "translated",
+            "value" : "Bluetooth este folosit pentru a comunica cu pompa de insulină, precum și cu dispozitivele de monitorizare glicemică continuă"
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Bluetooth is used to communicate with insulin pump and continuous glucose monitor devices"
+            "state" : "translated",
+            "value" : "Bluetooth используется для связи с инсулиновой помпой и устройствами непрерывного мониторинга глюкозы"
           }
         },
         "sv" : {
@@ -649,8 +661,8 @@
         },
         "tr" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Bluetooth is used to communicate with insulin pump and continuous glucose monitor devices"
+            "state" : "translated",
+            "value" : "Bluetooth, insülin pompası ve sürekli glukoz izleme cihazlarıyla iletişim kurmak için kullanılır"
           }
         },
         "uk" : {
@@ -722,7 +734,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le Bluetooth est utilisé pour communiquer avec les pompes à insuline et les Capteurs de Glucose en Continu (CGM)"
+            "value" : "Le Bluetooth est utilisé pour communiquer avec les pompes à insuline et les capteurs de glucose en continu (CGM)"
           }
         },
         "he" : {
@@ -763,20 +775,20 @@
         },
         "pt-PT" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Bluetooth is used to communicate with insulin pump and continuous glucose monitor devices"
+            "state" : "translated",
+            "value" : "O Bluetooth é usado para se comunicar com a bomba de insulina e dispositivos de monitoramento contínuo de glicose"
           }
         },
         "ro" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Bluetooth is used to communicate with insulin pump and continuous glucose monitor devices"
+            "state" : "translated",
+            "value" : "Bluetooth este folosit pentru a comunica cu pompa de insulină, precum și cu dispozitivele de monitorizare glicemică continuă"
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Bluetooth is used to communicate with insulin pump and continuous glucose monitor devices"
+            "state" : "translated",
+            "value" : "Bluetooth используется для связи с инсулиновой помпой и устройствами непрерывного мониторинга глюкозы"
           }
         },
         "sv" : {
@@ -787,8 +799,8 @@
         },
         "tr" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Bluetooth is used to communicate with insulin pump and continuous glucose monitor devices"
+            "state" : "translated",
+            "value" : "Bluetooth, insülin pompası ve sürekli glukoz izleme cihazlarıyla iletişim kurmak için kullanılır"
           }
         },
         "uk" : {
@@ -829,8 +841,8 @@
         },
         "cs" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "To create events with glucose values, so they can be viewed on Apple Watch and CarPlay"
+            "state" : "translated",
+            "value" : "Vytváření událostí s hodnotami glykémie, aby je bylo možné zobrazit na Apple Watch a v systému CarPlay"
           }
         },
         "da" : {
@@ -860,7 +872,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pour créer des événements avec les mesures de glucose, afin qu'ils puissent être consultés sur Apple Watch et CarPlay"
+            "value" : "Pour créer des événements avec les valeurs de glucose, afin qu'ils puissent être consultés sur Apple Watch et CarPlay"
           }
         },
         "he" : {
@@ -877,8 +889,8 @@
         },
         "ko" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "To create events with glucose values, so they can be viewed on Apple Watch and CarPlay"
+            "state" : "translated",
+            "value" : "Apple Watch 및 CarPlay에서 확인할 수 있도록 혈당 값으로 캘린더 이벤트를 생성합니다."
           }
         },
         "nb-NO" : {
@@ -889,8 +901,8 @@
         },
         "nl" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "To create events with glucose values, so they can be viewed on Apple Watch and CarPlay"
+            "state" : "translated",
+            "value" : "Om 'gebeurtenissen' aan te maken met glucosewaarden, zodat ze kunnen worden bekeken op Apple Watch en CarPlay"
           }
         },
         "pl" : {
@@ -907,14 +919,14 @@
         },
         "ro" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "To create events with glucose values, so they can be viewed on Apple Watch and CarPlay"
+            "state" : "translated",
+            "value" : "Pentru a crea evenimente cu valori de glicemie, astfel încât să poată fi vizualizate pe Apple Watch și CarPlay"
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "To create events with glucose values, so they can be viewed on Apple Watch and CarPlay"
+            "state" : "translated",
+            "value" : "Для создания событий со значениями глюкозы, они могут быть просмотрены на Apple Watch и CarPlay"
           }
         },
         "sv" : {
@@ -925,8 +937,8 @@
         },
         "tr" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "To create events with glucose values, so they can be viewed on Apple Watch and CarPlay"
+            "state" : "translated",
+            "value" : "Glukoz değerlerini içeren etkinlikler oluşturup bunların Apple Watch ve CarPlay üzerinde görüntülenebilmesi için"
           }
         },
         "uk" : {
@@ -941,6 +953,12 @@
             "value" : "Tạo các sự kiện với giá trị đo đường huyết, để có thể xem trên Apple Watch và CarPlay"
           }
         },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用于创建携带血糖数值的日历事件，以便可以在 Apple Watch 和 CarPlay 上查看血糖"
+          }
+        },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
@@ -953,28 +971,22 @@
       "comment" : "Privacy - Calendars Usage Description",
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "ar" : {
+        "bg" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Calendar is used to create new glucose events."
-          }
-        },
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Calendar is used to create new glucose events."
+            "value" : "Календарът се използва за създаване на нови събития за кръвна захар."
           }
         },
         "cs" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Calendar is used to create new glucose events."
+            "state" : "translated",
+            "value" : "Kalendář se používá k vytváření nových událostí s glykémií."
           }
         },
         "da" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Календарът се използва за създаване на нови събития за кръвна захар."
+            "state" : "new",
+            "value" : "Calendar is used to create new glucose events."
           }
         },
         "de" : {
@@ -991,13 +1003,7 @@
         },
         "es" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Calendar is used to create new glucose events."
-          }
-        },
-        "fi" : {
-          "stringUnit" : {
-            "state" : "translated",
+            "state" : "new",
             "value" : "Calendar is used to create new glucose events."
           }
         },
@@ -1009,13 +1015,7 @@
         },
         "he" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Calendar is used to create new glucose events."
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
+            "state" : "new",
             "value" : "Calendar is used to create new glucose events."
           }
         },
@@ -1027,8 +1027,8 @@
         },
         "ko" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Calendar is used to create new glucose events."
+            "state" : "translated",
+            "value" : "새로운 혈당 일정을 생성하기 위해 캘린더가 사용됩니다."
           }
         },
         "nb-NO" : {
@@ -1039,38 +1039,32 @@
         },
         "nl" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Calendar is used to create new glucose events."
+            "state" : "translated",
+            "value" : "Agenda wordt gebruikt om nieuwe glucose gebeurtenissen aan te maken."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Calendar is used to create new glucose events."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Calendar is used to create new glucose events."
+            "value" : "Kalendarz jest używany do tworzenia nowych zdarzeń o glikemii."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Calendar is used to create new glucose events."
+            "value" : "O Calendário é usado para criar novos eventos de glicose."
           }
         },
         "ro" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Calendar is used to create new glucose events."
+            "state" : "translated",
+            "value" : "Calendarul este folosit pentru a crea noi evenimente de glicemie."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kalendarz jest używany do tworzenia nowych zdarzeń o glikemii."
+            "value" : "Календарь используется для создания новых событий о глюкозе."
           }
         },
         "sv" : {
@@ -1081,8 +1075,8 @@
         },
         "tr" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Calendar is used to create new glucose events."
+            "state" : "translated",
+            "value" : "Takvim, yeni glukoz etkinlikleri oluşturmak için kullanılır."
           }
         },
         "uk" : {
@@ -1097,10 +1091,154 @@
             "value" : "Lịch được sử dụng để tạo các sự kiện đo đường huyết mới."
           }
         },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日历权限用于新建血糖事件记录。"
+          }
+        },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "行事曆用於建立新的血糖事件。"
+          }
+        }
+      }
+    },
+    "NSCameraUsageDescription" : {
+      "comment" : "Privacy - Camera Usage Description",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Camera is used to scan the code on your Dexcom sensor packaging."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotoaparát slouží k naskenování kódu na obalu senzoru Dexcom."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Camera is used to scan the code on your Dexcom sensor packaging."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Kamera wird verwendet, um den Code auf der Dexcom-Sensorverpackung zu scannen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Camera is used to scan the code on your Dexcom sensor packaging."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Camera is used to scan the code on your Dexcom sensor packaging."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'appareil photo est utilisé pour scanner le code sur l'emballage de votre capteur Dexcom."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Camera is used to scan the code on your Dexcom sensor packaging."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Camera is used to scan the code on your Dexcom sensor packaging."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Camera is used to scan the code on your Dexcom sensor packaging."
+          }
+        },
+        "nb-NO" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kameraet brukes til å skanne koden på din Dexcom sensorpakning."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Camera is used to scan the code on your Dexcom sensor packaging."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aparat służy do zeskanowania kodu znajdującego się na opakowaniu sensora Dexcom."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Camera is used to scan the code on your Dexcom sensor packaging."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Camera is used to scan the code on your Dexcom sensor packaging."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Camera is used to scan the code on your Dexcom sensor packaging."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Camera is used to scan the code on your Dexcom sensor packaging."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Camera is used to scan the code on your Dexcom sensor packaging."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Camera is used to scan the code on your Dexcom sensor packaging."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Camera is used to scan the code on your Dexcom sensor packaging."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "相机用于扫描您的 Dexcom 传感器包装上的代码。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "相機用於掃描 Dexcom 感測器包裝上的代碼。"
           }
         }
       }
@@ -1147,7 +1285,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Autorise Trio à accéder à vos contacts pour les mises à jour en direct de la complication de contact sur votre Apple Watch via la fonctionnalité « Contact Trick »."
+            "value" : "Autorise Trio à accéder à vos contacts pour les mises à jour en direct de la complication de contact sur votre Apple Watch via la fonctionnalité « Astuce de contact »."
           }
         },
         "he" : {
@@ -1188,20 +1326,20 @@
         },
         "pt-PT" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Allows Trio to access your contacts for live updates to your Apple Watch contact complication using the 'Contact Trick' feature."
+            "state" : "translated",
+            "value" : "Permite que o Trio acesse seus contatos para atualizar em tempo real a complicação de contato no Apple Watch usando o recurso “Contact Trick”."
           }
         },
         "ro" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Allows Trio to access your contacts for live updates to your Apple Watch contact complication using the 'Contact Trick' feature."
+            "state" : "translated",
+            "value" : "Permite Trio să vă acceseze contactele pentru actualizări în direct către complicația de contact a ceasului Apple prin intermediul funcționalități 'Truc Contact'."
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Allows Trio to access your contacts for live updates to your Apple Watch contact complication using the 'Contact Trick' feature."
+            "state" : "translated",
+            "value" : "Разрешить Trio доступ к вашим контактам для обновлений в режиме реального времени для вашего усложнения контакта Apple Watch, используя функцию \"Contact Trick\"."
           }
         },
         "sv" : {
@@ -1212,8 +1350,8 @@
         },
         "tr" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Allows Trio to access your contacts for live updates to your Apple Watch contact complication using the 'Contact Trick' feature."
+            "state" : "translated",
+            "value" : "Trio'nun, 'Contact Trick' özelliğiyle Apple Watch kişi komplikasyonunuzu canlı olarak güncelleyebilmesi için kişilerinize erişmesine izin verir."
           }
         },
         "uk" : {
@@ -1246,28 +1384,22 @@
       "comment" : "Privacy - Face ID Usage Description",
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "ar" : {
+        "bg" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "For authorized access to bolus"
-          }
-        },
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "For authorized access to bolus"
+            "value" : "За оторизиран достъп до болус"
           }
         },
         "cs" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "For authorized access to bolus"
+            "state" : "translated",
+            "value" : "Pro ověření oprávnění k podání bolusu"
           }
         },
         "da" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "За оторизиран достъп до болус"
+            "state" : "new",
+            "value" : "For authorized access to bolus"
           }
         },
         "de" : {
@@ -1284,13 +1416,7 @@
         },
         "es" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "For authorized access to bolus"
-          }
-        },
-        "fi" : {
-          "stringUnit" : {
-            "state" : "translated",
+            "state" : "new",
             "value" : "For authorized access to bolus"
           }
         },
@@ -1302,26 +1428,20 @@
         },
         "he" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "For authorized access to bolus"
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
+            "state" : "new",
             "value" : "For authorized access to bolus"
           }
         },
         "it" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "For authorized access to bolus"
+            "state" : "translated",
+            "value" : "Per l'accesso autorizzato ai boli"
           }
         },
         "ko" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "For authorized access to bolus"
+            "state" : "translated",
+            "value" : "볼루스 주입 승인을 위해 사용됩니다."
           }
         },
         "nb-NO" : {
@@ -1332,38 +1452,32 @@
         },
         "nl" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "For authorized access to bolus"
+            "state" : "translated",
+            "value" : "Voor geautoriseerde toegang tot bolus"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "For authorized access to bolus"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "For authorized access to bolus"
+            "value" : "Autoryzowanie podawania bolusa"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "For authorized access to bolus"
+            "value" : "Para acesso autorizado ao bolus"
           }
         },
         "ro" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "For authorized access to bolus"
+            "state" : "translated",
+            "value" : "Pentru acces autorizat la bolus"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Autoryzowanie podawania bolusa"
+            "value" : "Для авторизованного болюса"
           }
         },
         "sv" : {
@@ -1374,8 +1488,8 @@
         },
         "tr" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "For authorized access to bolus"
+            "state" : "translated",
+            "value" : "Bolusa yetkili erişim için"
           }
         },
         "uk" : {
@@ -1388,6 +1502,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Được cấp quyền truy cập vào bolus"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用于获得授权执行大剂量注射"
           }
         },
         "zh-Hant" : {
@@ -1487,14 +1607,14 @@
         },
         "ro" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Health App is used to store blood glucose, insulin and carbohydrates"
+            "state" : "translated",
+            "value" : "Aplicația Sănătate este folosită pentru a înregistra glicemiile, insulina și carbohidrații"
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Health App is used to store blood glucose, insulin and carbohydrates"
+            "state" : "translated",
+            "value" : "Приложение Здоровье используется для хранения глюкозы, инсулина и углеводов"
           }
         },
         "sv" : {
@@ -1505,8 +1625,8 @@
         },
         "tr" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Health App is used to store blood glucose, insulin and carbohydrates"
+            "state" : "translated",
+            "value" : "Sağlık uygulaması; kan glukozu, insülin ve karbonhidratları saklamak için kullanılır"
           }
         },
         "uk" : {
@@ -1624,14 +1744,14 @@
         },
         "ro" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Health App is used to store blood glucose, insulin and carbohydrates"
+            "state" : "translated",
+            "value" : "Aplicația Sănătate este folosită pentru a înregistra glicemiile, insulina și carbohidrații"
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Health App is used to store blood glucose, insulin and carbohydrates"
+            "state" : "translated",
+            "value" : "Приложение Здоровье используется для хранения глюкозы, инсулина и углеводов"
           }
         },
         "sv" : {
@@ -1642,8 +1762,8 @@
         },
         "tr" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Health App is used to store blood glucose, insulin and carbohydrates"
+            "state" : "translated",
+            "value" : "Sağlık uygulaması; kan glukozu, insülin ve karbonhidratları saklamak için kullanılır"
           }
         },
         "uk" : {
@@ -1678,61 +1798,61 @@
       "localizations" : {
         "bg" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "new",
             "value" : ""
           }
         },
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "new",
             "value" : ""
           }
         },
         "da" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "new",
             "value" : ""
           }
         },
         "de" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "new",
             "value" : ""
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "autoISF 3.01"
+            "value" : ""
           }
         },
         "es" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "new",
             "value" : ""
           }
         },
         "fr" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "new",
             "value" : ""
           }
         },
         "he" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "new",
             "value" : ""
           }
         },
         "it" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "new",
             "value" : ""
           }
         },
         "ko" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "new",
             "value" : ""
           }
         },
@@ -1744,61 +1864,67 @@
         },
         "nl" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "new",
             "value" : ""
           }
         },
         "pl" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "new",
             "value" : ""
           }
         },
         "pt-PT" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "new",
             "value" : ""
           }
         },
         "ro" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : ""
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : ""
           }
         },
         "sv" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "new",
             "value" : ""
           }
         },
         "tr" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "new",
             "value" : ""
           }
         },
         "uk" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "new",
             "value" : ""
           }
         },
         "vi" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "new",
+            "value" : ""
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
             "value" : ""
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "new",
             "value" : ""
           }
         }

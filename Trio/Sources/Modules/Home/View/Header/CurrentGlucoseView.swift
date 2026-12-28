@@ -28,21 +28,6 @@ struct CurrentGlucoseView: View {
 
     @Environment(\.colorScheme) var colorScheme
 
-    private var deltaFormatter: NumberFormatter {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        if units == .mmolL {
-            formatter.maximumFractionDigits = 1
-            formatter.minimumFractionDigits = 1
-            formatter.roundingMode = .halfUp
-        } else {
-            formatter.maximumFractionDigits = 0
-        }
-        formatter.positivePrefix = "  +"
-        formatter.negativePrefix = "  -"
-        return formatter
-    }
-
     var body: some View {
         let triangleColor = Color(red: 0.262745098, green: 0.7333333333, blue: 0.9137254902)
 
@@ -109,7 +94,7 @@ struct CurrentGlucoseView: View {
                 )
             }
 
-            TrendShape(gradient: TaiStyle.ringGradient(), color: triangleColor, showArrow: true)
+            TrendShape(gradient: TaiStyle.ringGradient(), color: triangleColor, showArrow: true, cutouts: trendCutouts)
                 .rotationEffect(.degrees(rotationDegrees))
 
             InsulinConcentrationBadge(concentration: concentration, hide: hideInsulinBadge)
@@ -177,14 +162,9 @@ struct CurrentGlucoseView: View {
             return "--"
         }
 
-        var lastGlucose = Decimal(glucose.last?.glucose ?? 0)
-        var secondLastGlucose = Decimal(glucose.first?.glucose ?? 0)
-        if units == .mmolL {
-            lastGlucose = lastGlucose.asMmolL
-            secondLastGlucose = secondLastGlucose.asMmolL
-        }
-        let delta = lastGlucose - secondLastGlucose
-        return deltaFormatter.string(from: delta as NSNumber) ?? "--"
+        let lastGlucose = Decimal(glucose.last?.glucose ?? 0)
+        let secondLastGlucose = Decimal(glucose.first?.glucose ?? 0)
+        return (lastGlucose - secondLastGlucose).formattedDelta(for: units)
     }
 
     /// Spoken trend from the CGM direction arrow (which is otherwise image-only).
@@ -226,19 +206,19 @@ struct CurrentGlucoseView: View {
     /// One combined VoiceOver description for the bobble, e.g.
     /// "Glucose 79 mg/dL, in range, falling, delta -2, 1 minute ago".
     private var bobbleAccessibilityLabel: String {
-        guard let glucoseValue = glucose.last?.glucose, isReadingFresh else {
+        guard let glucoseValue = glucose.last?.glucose, let date = glucose.last?.date, isReadingFresh else {
             return String(localized: "Glucose unavailable", comment: "Accessibility: no fresh glucose")
         }
         let valueString = glucoseValue == 400
             ? String(localized: "high", comment: "Accessibility: glucose is at the top of the scale")
-            : (units == .mgdL ? Decimal(glucoseValue).description : Decimal(glucoseValue).formattedAsMmolL)
+            : Decimal(glucoseValue).formatted(for: units)
         var parts = [String(localized: "Glucose", comment: "Accessibility: glucose label") + " \(valueString) \(units.rawValue)"]
         parts.append(rangeDescription(for: glucoseValue))
         if let trend = trendDescription { parts.append(trend) }
         if delta != "--" {
             parts.append(String(localized: "delta", comment: "Accessibility: glucose delta") + " \(delta)")
         }
-        parts.append(TimeAgoFormatter.minutesAgoAccessible(from: glucose.last?.date))
+        parts.append(date.formattedSpokenTimeAgo())
         // Fold in the sensor-lifecycle tag (warmup countdown, "expired", "stabilizing") so
         // it is spoken; the icon overlay is a child that the ignore above would otherwise drop.
         if let tag = sensorLifecycleAccessibilityText, !trendCollidesWithTag, !tag.isEmpty {
@@ -250,9 +230,7 @@ struct CurrentGlucoseView: View {
     @ViewBuilder private func bobbleContent() -> some View {
         HStack {
             if let glucoseValue = glucose.last?.glucose, isReadingFresh {
-                let displayGlucose = units == .mgdL
-                    ? Decimal(glucoseValue).description
-                    : Decimal(glucoseValue).formattedAsMmolL
+                let displayGlucose = Decimal(glucoseValue).formatted(for: units)
                 Text(glucoseValue == 400 ? "HIGH" : displayGlucose)
                     .font(.system(size: 40, weight: .bold, design: .rounded))
                     .foregroundStyle(glucoseColor(for: glucoseValue))
@@ -262,11 +240,10 @@ struct CurrentGlucoseView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        if isReadingFresh {
+        if let date = glucose.last?.date, isReadingFresh {
             HStack {
-                let minutesAgoString = TimeAgoFormatter.minutesAgo(from: glucose.last?.date)
                 Group {
-                    Text(minutesAgoString)
+                    Text(date.formattedTimeAgo())
                     Text(delta)
                 }
                 .font(.callout).fontWeight(.bold)
@@ -289,6 +266,16 @@ struct CurrentGlucoseView: View {
     /// top-right corner; `singleUp`/`doubleUp`/`tripleUp` (-90°) swing past it
     /// to 12 o'clock and the down arrows clear it entirely.
     private var trendCollidesWithTag: Bool { rotationDegrees == -45 }
+
+    private var trendCutouts: Int {
+        switch glucose.last?.directionEnum {
+        case .doubleDown,
+             .doubleUp: 1
+        case .tripleDown,
+             .tripleUp: 2
+        default: 0
+        }
+    }
 
     /// Error/transition states (sensor expired, sensor failure, signal loss,
     /// stabilizing, etc.) collapse the bobble to a compact symbol-over-label
@@ -314,9 +301,19 @@ struct CurrentGlucoseView: View {
         return (status.imageName, oneLine, color)
     }
 
+    /// A status the user has to act on — sensor issue, signal loss, failure.
+    /// Not gated by sensor age: it is the reason the readings stopped making
+    /// sense, whether the sensor is on day two or day ten.
+    private var statusDemandsAttention: Bool {
+        guard let status = cgmStatus else { return false }
+        return status.status != .normal
+    }
+
     /// Arc shown for warmup, the last 48 h of a time-based sensor (incl.
     /// grace period), or any non-normal state from a battery-based manager.
     private var shouldShowArc: Bool {
+        // Bridge faults must remain visible even with fresh glucose and a distant expiry.
+        if cgmStatus?.alwaysShow == true { return true }
         if isInWarmup { return true }
         if let expiresAt = cgmSensorExpiresAt {
             return expiresAt.timeIntervalSinceNow <= 48 * 60 * 60
@@ -324,8 +321,9 @@ struct CurrentGlucoseView: View {
         return cgmProgress?.progressState != .normalCGM
     }
 
-    /// String sniff — loopandlearn LoopKit has no structural warmup flag.
+    /// Prefer structured bridge state; retain the string fallback for existing LoopKit managers.
     private var isInWarmup: Bool {
+        if let isWarmingUp = cgmStatus?.isWarmingUp { return isWarmingUp }
         guard let message = cgmStatus?.localizedMessage else { return false }
         let lowered = message.lowercased()
         return lowered.contains("warming up") || lowered.contains("warmup")
@@ -361,6 +359,11 @@ struct CurrentGlucoseView: View {
             default: return .loopGreen
             }
         }
+        // A warning or critical status shows whatever the sensor's age; only
+        // the normal tier stays gated to the arc's 48h window.
+        if statusDemandsAttention, let status = cgmStatus {
+            return status.status == .critical ? .loopRed : .orange
+        }
         if let expiresAt = cgmSensorExpiresAt {
             let hoursRemaining = expiresAt.timeIntervalSinceNow / 3600
             switch hoursRemaining {
@@ -387,6 +390,7 @@ struct CurrentGlucoseView: View {
             }
         }
         if isStabilizing { return "hourglass.bottomhalf.filled" }
+        if statusDemandsAttention { return "hourglass" }
         guard shouldShowArc else { return nil }
         if let expiresAt = cgmSensorExpiresAt {
             let hoursRemaining = expiresAt.timeIntervalSinceNow / 3600
@@ -409,14 +413,17 @@ struct CurrentGlucoseView: View {
             guard let endsAt = cgmWarmupEndsAt else {
                 return String(localized: "warming up", comment: "Accessibility: sensor lifecycle tag")
             }
-            return SensorRemainingTimeFormatter.format(until: endsAt)
+            return Duration.seconds(endsAt.timeIntervalSinceNow).formattedSpokenTimeSpan(.largestTwoUnits)
         }
         if isStabilizing {
             return String(localized: "stabilizing", comment: "Accessibility: sensor lifecycle tag")
         }
+        if statusDemandsAttention, let status = cgmStatus {
+            return status.localizedMessage.replacingOccurrences(of: "\n", with: " ")
+        }
         guard shouldShowArc else { return nil }
         if let expiresAt = cgmSensorExpiresAt {
-            return SensorRemainingTimeFormatter.format(until: expiresAt)
+            return Duration.seconds(expiresAt.timeIntervalSinceNow).formattedSpokenTimeSpan(.largestTwoUnits)
         }
         if let status = cgmStatus {
             return status.localizedMessage.replacingOccurrences(of: "\n", with: " ")
@@ -463,6 +470,7 @@ struct TrendShape: View {
     let gradient: AngularGradient
     let color: Color
     var showArrow: Bool = true
+    var cutouts: Int = 0
 
     var body: some View {
         HStack(alignment: .center) {
@@ -471,7 +479,7 @@ struct TrendShape: View {
                     TriangleOffset(color: .clear)
                     CircleShape(gradient: gradient)
                     if showArrow {
-                        TriangleShape(color: color)
+                        TriangleShape(color: color, cutouts: cutouts)
                     }
                 }.shadow(color: Color.black.opacity(colorScheme == .dark ? 0.75 : 0.33), radius: colorScheme == .dark ? 5 : 3)
                 CircleShape(gradient: gradient)
@@ -501,11 +509,14 @@ struct CircleShape: View {
 }
 
 struct TriangleShape: View {
+    @Environment(\.colorScheme) var colorScheme
+
     let color: Color
+    var cutouts = 0
 
     var body: some View {
-        Triangle()
-            .fill(color)
+        Triangle().fill(color)
+            .overlay { CutArrow(cutouts: cutouts).fill(colorScheme == .dark ? Color.bgDarkBlue : Color(.systemGray6)) }
             .frame(width: 35, height: 35)
             .rotationEffect(.degrees(90))
             .offset(x: 85)
@@ -521,5 +532,28 @@ struct TriangleOffset: View {
             .frame(width: 35, height: 35)
             .rotationEffect(.degrees(-90))
             .offset(x: -85)
+    }
+}
+
+/// The one (double) or two (triple) smaller arrows laid on `Triangle`.
+struct CutArrow: Shape {
+    let cutouts: Int
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let x = rect.midX
+        func hole(tip: CGFloat, base: CGFloat, halfWidth: CGFloat) {
+            path.move(to: CGPoint(x: x, y: rect.minY + rect.height * tip))
+            path.addLine(to: CGPoint(x: x + rect.width * halfWidth, y: rect.minY + rect.height * base))
+            path.addLine(to: CGPoint(x: x - rect.width * halfWidth, y: rect.minY + rect.height * base))
+            path.closeSubpath()
+        }
+        if cutouts == 1 {
+            hole(tip: 21 / 35, base: 27.5 / 35, halfWidth: 5 / 35)
+        } else if cutouts == 2 {
+            hole(tip: 19.5 / 35, base: 23.5 / 35, halfWidth: 3.5 / 35)
+            hole(tip: 25 / 35, base: 29.5 / 35, halfWidth: 5.5 / 35)
+        }
+        return path
     }
 }

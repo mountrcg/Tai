@@ -158,6 +158,8 @@ final class StubBolusSafetyValidator: BolusSafetyValidator {
         return lock.withLock { results.isEmpty ? result : results.removeFirst() }
     }
 
+    func validateLimits(bolusAmount _: Decimal, overriding _: Set<BolusSafetyCheck>) -> BolusSafetyResult { .allowed }
+
     func fetchTotalRecentBolusAmount(since _: Date) async throws -> Decimal { 0 }
 }
 
@@ -331,12 +333,13 @@ struct SensitiveTestError: LocalizedError, CustomStringConvertible {
 /// Collects log lines from the injectable log sinks.
 final class LogCapture: @unchecked Sendable {
     private let lock = NSLock()
-    private var storage: [String] = []
+    private var storage: [(level: LogLevel, line: String)] = []
 
-    var lines: [String] { lock.withLock { storage } }
+    var lines: [String] { lock.withLock { storage.map(\.line) } }
+    var entries: [(level: LogLevel, line: String)] { lock.withLock { storage } }
 
-    func record(_ line: String) {
-        lock.withLock { storage.append(line) }
+    func record(_ level: LogLevel, _ line: String) {
+        lock.withLock { storage.append((level, line)) }
     }
 }
 
@@ -348,9 +351,9 @@ final class SpyAPSManager: APSManager, @unchecked Sendable {
     var bolusRequests: [Double] { lock.withLock { amounts } }
     var bolusSucceeds = true
 
-    func enactBolus(amount: Double, isSMB _: Bool, callback: ((Bool, String) -> Void)?) async {
+    func enactBolus(amount: Double, isSMB _: Bool, completion: ((BolusEnactmentResult) -> Void)?) async {
         lock.withLock { amounts.append(amount) }
-        callback?(bolusSucceeds, "")
+        completion?(bolusSucceeds ? .enacted(message: "") : .failed(message: "", error: nil))
     }
 
     func heartbeat(date _: Date) {}

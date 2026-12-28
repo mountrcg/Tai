@@ -23,6 +23,7 @@ extension PumpConfig {
         @Published var allowDilution: Bool = false
         @Published var hideInsulinBadge: Bool = false
         @Injected() var bluetoothManager: BluetoothStateManager!
+        @Injected() var logExport: LogExport!
 
         var pumpSettings: PumpSettings {
             provider.settings()
@@ -47,7 +48,10 @@ extension PumpConfig {
             Task {
                 let basalSchedule = BasalRateSchedule(
                     dailyItems: await provider.getBasalProfile().map {
-                        RepeatingScheduleValue(startTime: $0.minutes.minutes.timeInterval, value: Double($0.rate))
+                        RepeatingScheduleValue(
+                            startTime: $0.minutes.minutes.timeInterval,
+                            value: Double($0.rate).roundedDouble(toPlaces: 3)
+                        )
                     }
                 )
 
@@ -85,10 +89,7 @@ extension PumpConfig {
                                 debug(.nightscout, "Attempting to upload DIA to Nightscout")
                                 try await self.nightscout.uploadProfiles()
                             } catch {
-                                debug(
-                                    .default,
-                                    "\(DebuggingIdentifiers.failed) failed to upload DIA to Nightscout: \(error.localizedDescription)"
-                                )
+                                warning(.nightscout, "Uploading DIA to Nightscout failed", error: error)
                             }
                         }
 

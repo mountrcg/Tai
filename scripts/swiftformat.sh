@@ -112,7 +112,6 @@ trailingClosures \
 --exclude LibreTransmitter \
 --exclude G7SensorKit \
 --exclude dexcom-share-client-swift \
---exclude CGMBLEKit \
 --exclude RileyLinkKit \
 --exclude MinimedKit \
 --exclude TidepoolService \
@@ -122,7 +121,9 @@ trailingClosures \
 --exclude OmnipodKit \
 --exclude LibreLoop \
 --exclude RoundWhiteDiscKit \
---exclude LoopAlgorithm \
 --exclude AccuChekKit \
---exclude EversenseKit
+--exclude EversenseKit \
+--exclude SyaiKit \
+--exclude G6SensorKit \
+--exclude TandemKit
       

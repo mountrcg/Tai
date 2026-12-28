@@ -59,7 +59,12 @@ extension BasalProfileEditor {
         func updateFromTherapyItems(_ therapyItems: [TherapySettingItem]) {
             items = therapyItems.map { therapyItem in
                 let timeIndex = timeValues.firstIndex(where: { abs($0 - therapyItem.time) < 1 }) ?? 0
-                let rateIndex = rateValues.firstIndex(of: therapyItem.value) ?? 0
+                // The picker hands its value back through `Double`, so it can sit a hair below the
+                // rate it represents (0.0425 arrives as 0.0424999…). Resolve it against the available
+                // rates the way the algorithm rounds a basal rate; a fixed decimal scale flattened
+                // Tai's concentration-adjusted four-decimal grids (U10 on a 0.025 pump step).
+                let nearest = therapyItem.value.nearestSupportedBasalRate(in: rateValues)
+                let rateIndex = rateValues.firstIndex(of: nearest) ?? 0
                 return Item(rateIndex: rateIndex, timeIndex: timeIndex)
             }
         }
@@ -204,6 +209,9 @@ extension BasalProfileEditor {
                         self.roundedRateIndices.removeAll()
                         self.roundingHint = false
                         self.originalRates.removeAll()
+                        info(.settings, "Basal profile saved with \(profile.count) entries")
+                        // Successfully saved and synced
+                        self.initialItems = self.items.map { Item(rateIndex: $0.rateIndex, timeIndex: $0.timeIndex) }
 
                         DispatchQueue.main.async { [weak self] in
                             self?.broadcaster.notify(BasalProfileObserver.self, on: .main) {
@@ -214,23 +222,22 @@ extension BasalProfileEditor {
                         Task.detached(priority: .low) { [weak self] in
                             guard let self else { return }
                             do {
-                                debug(.nightscout, "Attempting to upload basal rates to Nightscout")
                                 try await self.nightscout.uploadProfiles()
                             } catch {
-                                debug(.default, "Failed to upload basal rates to Nightscout: \(error)")
+                                warning(.nightscout, "Uploading profile after basal change failed", error: error)
                             }
                         }
 
                         Task.detached(priority: .low) { [weak self] in
                             await self?.tidepoolManager.uploadSettings()
                         }
-                    case .failure:
+                    case let .failure(saveError):
+                        error(.settings, "Saving basal profile failed", error: saveError)
                         // Handle the error, show error message
                         self.showAlert = true
                     }
                 } receiveValue: {
                     // Handle any successful value if needed
-                    print("We were successful")
                 }
                 .store(in: &lifetime)
         }

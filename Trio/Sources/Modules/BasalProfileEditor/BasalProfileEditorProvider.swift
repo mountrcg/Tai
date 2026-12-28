@@ -23,14 +23,14 @@ extension BasalProfileEditor {
 
         func saveProfile(_ profile: [BasalProfileEntry]) -> AnyPublisher<Void, Error> {
             guard let pump = deviceManager?.pumpManager else {
-                debugPrint("\(DebuggingIdentifiers.failed) No pump found; cannot save basal profile!")
+                warning(.settings, "Basal profile not saved, no pump connected")
                 return Fail(error: NSError()).eraseToAnyPublisher()
             }
 
             let syncValues = profile.map {
                 RepeatingScheduleValue(
                     startTime: TimeInterval($0.minutes * 60),
-                    value: Double($0.rate) / Double(settingsManager.settings.insulinConcentration)
+                    value: (Double($0.rate) / Double(settingsManager.settings.insulinConcentration)).roundedDouble(toPlaces: 3)
                 )
             }
 

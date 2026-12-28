@@ -8,16 +8,7 @@ extension Home.RootView {
         Formatter.bolusProgressFormatter(for: state.bolusIncrement)
     }
 
-    private var fetchedTargetFormatter: NumberFormatter {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        if state.units == .mmolL {
-            formatter.maximumFractionDigits = 1
-        } else { formatter.maximumFractionDigits = 0 }
-        return formatter
-    }
-
-    var overrideString: String? {
+    var overrideString: (text: String, spoken: String)? {
         guard let latestOverride = latestOverride.first else {
             return nil
         }
@@ -27,34 +18,27 @@ extension Home.RootView {
         }
 
         let percent = latestOverride.percentage
-        let percentString = percent == 100 ? "" : "\(percent.formatted(.number)) %"
+        let percentString = percent == 100 ? "" : (percent / 100).formatted(.wholePercent)
 
         let unit = state.units
-        var target = (latestOverride.target ?? 0) as Decimal
-        target = unit == .mmolL ? target.asMmolL : target
+        let target = (latestOverride.target ?? 0) as Decimal
 
-        var targetString = target == 0 ? "" : (fetchedTargetFormatter.string(from: target as NSNumber) ?? "") + " " + unit
-            .rawValue
+        var targetString = target == 0 ? "" : target.formatted(withUnits: unit)
         if tempTargetString != nil {
             targetString = ""
         }
 
-        let duration = latestOverride.duration ?? 0
-        let addedMinutes = Int(truncating: duration)
         let date = latestOverride.date ?? Date()
-        let newDuration = max(
-            Decimal(Date().distance(to: date.addingTimeInterval(addedMinutes.minutes.timeInterval)).minutes),
-            0
-        )
+        let remaining = Duration(minutes: (latestOverride.duration ?? 0) as Decimal) + .seconds(date.timeIntervalSinceNow)
         let indefinite = latestOverride.indefinite
-        var durationString = ""
+        var durationLabel = (text: "", spoken: "")
 
         if !indefinite {
-            if newDuration >= 1 {
-                durationString = formatHrMin(Int(newDuration))
-            } else if newDuration > 0 {
-                durationString = "\(Int(newDuration * 60)) s"
-
+            if remaining > .zero {
+                durationLabel = (
+                    remaining.formattedTimeSpan(.largestTwoUnits),
+                    remaining.formattedSpokenTimeSpan(.largestTwoUnits)
+                )
             } else {
                 /// Do not show the Override anymore
                 Task {
@@ -75,44 +59,51 @@ extension Home.RootView {
                 comment: "Override subtitle fragment on Home showing that SMBs are disabled — interpolated value is an optional time-range like ' 08:00-10:00'"
             ) : ""
 
-        var smbMinuteString: String = ""
-        var uamMinuteString: String = ""
+        var smbMinuteLabel = (text: "", spoken: "")
+        var uamMinuteLabel = (text: "", spoken: "")
 
         if !latestOverride.smbIsOff, latestOverride.advancedSettings {
-            if let smbMinutes = latestOverride.smbMinutes,
-               smbMinutes.decimalValue != settingsManager.preferences.maxSMBBasalMinutes
+            if let smbMinutes = latestOverride.smbMinutes?.decimalValue,
+               smbMinutes != settingsManager.preferences.maxSMBBasalMinutes
             {
-                smbMinuteString = "SMB\u{00A0}\(smbMinutes)\u{00A0}" +
-                    String(localized: "m", comment: "Abbreviation for Minutes")
+                let span = Duration(minutes: smbMinutes)
+                smbMinuteLabel = (
+                    "SMB\u{00A0}" + span.formattedTimeSpan(.minutes),
+                    "SMB\u{00A0}" + span.formattedSpokenTimeSpan(.minutes)
+                )
             }
 
-            if let uamMinutes = latestOverride.uamMinutes,
-               uamMinutes.decimalValue != settingsManager.preferences.maxUAMSMBBasalMinutes
+            if let uamMinutes = latestOverride.uamMinutes?.decimalValue,
+               uamMinutes != settingsManager.preferences.maxUAMSMBBasalMinutes
             {
-                uamMinuteString = "UAM\u{00A0}\(uamMinutes)\u{00A0}" +
-                    String(localized: "m", comment: "Abbreviation for Minutes")
+                let span = Duration(minutes: uamMinutes)
+                uamMinuteLabel = (
+                    "UAM\u{00A0}" + span.formattedTimeSpan(.minutes),
+                    "UAM\u{00A0}" + span.formattedSpokenTimeSpan(.minutes)
+                )
             }
         }
 
-        let components = [durationString, percentString, targetString, smbToggleString, smbMinuteString, uamMinuteString]
+        let otherComponents = [percentString, targetString, smbToggleString]
+        let components = ([durationLabel.text] + otherComponents + [smbMinuteLabel.text, uamMinuteLabel.text])
             .filter { !$0.isEmpty }
-        return components.isEmpty ? nil : components.joined(separator: ", ")
+        let spokenComponents = ([durationLabel.spoken] + otherComponents + [smbMinuteLabel.spoken, uamMinuteLabel.spoken])
+            .filter { !$0.isEmpty }
+
+        guard !components.isEmpty else { return nil }
+        return (components.joined(separator: ", "), spokenComponents.joined(separator: ", "))
     }
 
-    var tempTargetString: String? {
+    var tempTargetString: (text: String, spoken: String)? {
         guard let latestTempTarget = latestTempTarget.first else {
             return nil
         }
-        let duration = latestTempTarget.duration
-        let addedMinutes = Int(truncating: duration ?? 0)
         let date = latestTempTarget.date ?? Date()
-        let newDuration = max(
-            Decimal(Date().distance(to: date.addingTimeInterval(addedMinutes.minutes.timeInterval)).minutes),
-            0
-        )
+        let remaining = Duration(minutes: (latestTempTarget.duration ?? 0) as Decimal) + .seconds(date.timeIntervalSinceNow)
         var durationString = ""
+        var spokenDurationString = ""
         var percentageString = ""
-        var target = (latestTempTarget.target ?? 100) as Decimal
+        let target = (latestTempTarget.target ?? 100) as Decimal
         // Use TempTargetCalculations to get effective HBT (handles both custom and auto-adjusted standard TT)
         let effectiveHBT = TempTargetCalculations.computeEffectiveHBT(
             tempTargetHalfBasalTarget: latestTempTarget.halfBasalTarget?.decimalValue,
@@ -124,19 +115,18 @@ extension Home.RootView {
         if target > 100, state.highTTraisesSens { showPercentage = true }
         if target < 100, state.lowTTlowersSens, state.autosensMax > 1 { showPercentage = true }
         if showPercentage {
-            percentageString =
-                " \(Int(TempTargetCalculations.computeAdjustedPercentage(halfBasalTarget: effectiveHBT, target: target, autosensMax: state.autosensMax)))%"
+            let percentage = TempTargetCalculations.computeAdjustedPercentage(
+                halfBasalTarget: effectiveHBT,
+                target: target,
+                autosensMax: state.autosensMax
+            )
+            percentageString = " " + (percentage / 100).formatted(.wholePercent)
         }
-        target = state.units == .mmolL ? target.asMmolL : target
-        let targetString = target == 0 ? "" : (fetchedTargetFormatter.string(from: target as NSNumber) ?? "") + " " +
-            state.units.rawValue + percentageString
+        let targetString = target == 0 ? "" : target.formatted(withUnits: state.units) + percentageString
 
-        if newDuration >= 1 {
-            durationString =
-                "\(newDuration.formatted(.number.grouping(.never).rounded().precision(.fractionLength(0)))) min"
-        } else if newDuration > 0 {
-            durationString =
-                "\((newDuration * 60).formatted(.number.grouping(.never).rounded().precision(.fractionLength(0)))) s"
+        if remaining > .zero {
+            durationString = remaining.formattedTimeSpan(.largestTwoUnits)
+            spokenDurationString = remaining.formattedSpokenTimeSpan(.largestTwoUnits)
         } else {
             /// Do not show the Temp Target anymore
             Task {
@@ -146,7 +136,10 @@ extension Home.RootView {
         }
 
         let components = [targetString, durationString].filter { !$0.isEmpty }
-        return components.isEmpty ? nil : components.joined(separator: ", ")
+        let spokenComponents = [targetString, spokenDurationString].filter { !$0.isEmpty }
+
+        guard !components.isEmpty else { return nil }
+        return (components.joined(separator: ", "), spokenComponents.joined(separator: ", "))
     }
 
     /// Zone E: one fixed slot. The multi-use panel shows the highest-priority
@@ -165,18 +158,14 @@ extension Home.RootView {
         .padding(.bottom, HomeLayout.bottomZoneBottomPadding)
     }
 
-    func refreshAlarmsSnooze() {
-        alarmsSnoozeUntil = UserDefaults.standard
-            .object(forKey: "UserNotificationsManager.snoozeUntilDate") as? Date ?? .distantPast
-    }
-
     /// Bell button; the remaining snooze minutes replace the plain icon while snoozed.
     @ViewBuilder var alarmsPill: some View {
         // timerDate keeps the countdown ticking
         // measure from now, so calculation is not based off stale tick date
         // cf. https://github.com/nightscout/Trio/issues/1381
-        let isSnoozed = alarmsSnoozeUntil > state.timerDate
-        let remainingMinutes = max(Int(ceil(alarmsSnoozeUntil.timeIntervalSince(max(state.timerDate, Date())) / 60)), 0)
+        let isSnoozed = state.alarmsSnoozeUntil > state.timerDate
+        let remainingMinutes = max(Int(ceil(state.alarmsSnoozeUntil.timeIntervalSince(max(state.timerDate, Date())) / 60)), 0)
+        let remaining = Duration.seconds(remainingMinutes * 60)
 
         Button {
             showSnoozeSheet = true
@@ -185,7 +174,7 @@ extension Home.RootView {
                 Image(systemName: isSnoozed ? "bell.slash.fill" : "bell.fill")
                     .font(.system(size: 19))
                 if isSnoozed {
-                    Text("\(remainingMinutes) m")
+                    Text(remaining.formattedTimeSpan(.minutes))
                         .font(.footnote).fontWeight(.bold).fontDesign(.rounded)
                 }
             }
@@ -203,8 +192,8 @@ extension Home.RootView {
         .accessibilityValue(Text(
             isSnoozed
                 ? String(
-                    format: String(localized: "snoozed, %d minutes remaining", comment: "Accessibility: alarm snooze"),
-                    remainingMinutes
+                    localized: "snoozed, \(remaining.formattedSpokenTimeSpan(.minutes)) remaining",
+                    comment: "Accessibility: alarm snooze; %@ is a duration like \"15 minutes\". Word it so %@ stays unchanged."
                 )
                 : String(localized: "active", comment: "Accessibility: alarms active")
         ))
@@ -228,6 +217,9 @@ extension Home.RootView {
             pumpTimeMismatch: state.pumpStatusBadgeImage != nil,
             lastGlucoseDate: state.glucoseFromPersistence.last?.date,
             maxIOB: state.maxIOB,
+            pendingMealTimeReminder: state.pendingMealTimeReminder,
+            tidepoolLoginRequired: state.tidepoolLoginRequired,
+            garminStall: GarminStallNotice.shared.pending,
             hasOverride: overrideString != nil,
             hasTempTarget: tempTargetString != nil,
             hasTempProfile: activeProfile.first?.expiresAt != nil,
@@ -398,6 +390,32 @@ extension Home.RootView {
                     openMaxIOBSetting()
                 }
                 .transition(.blurReplace)
+            case .tidepoolLoginRequired:
+                panelBanner(
+                    systemImage: "icloud.slash.fill",
+                    title: String(localized: "Tidepool Login Required"),
+                    subtitle: String(localized: "Uploads to Tidepool are paused. Tap to log in."),
+                    tint: .orange
+                ) {
+                    openTidepoolSetting()
+                }
+                .transition(.blurReplace)
+            case .garminStall:
+                panelBanner(
+                    systemImage: "applewatch.slash",
+                    title: String(
+                        localized: "Garmin Updates Stalled",
+                        comment: "Home panel title when the Garmin watch stopped receiving updates from the iPhone app"
+                    ),
+                    subtitle: String(
+                        localized: "Restart Tai to resume updates. Tap to acknowledge.",
+                        comment: "Home panel instruction for stalled Garmin updates; Tai is the iPhone app, tapping dismisses the notice"
+                    ),
+                    tint: .orange
+                ) {
+                    acknowledgeGarminStall()
+                }
+                .transition(.blurReplace)
             case .whatsNew:
                 panelBanner(
                     systemImage: "sparkles",
@@ -424,6 +442,9 @@ extension Home.RootView {
                     openDosingModeSetting()
                 }
                 .transition(.blurReplace)
+            case let .mealTimeReminderCountdown(reminder):
+                mealTimeReminderCountdownView(reminder)
+                    .transition(.blurReplace)
             case .stats:
                 // The face setting can put the (indefinite) profile card here.
                 if state.settingsManager?.settings.homeStatsPanelFace == .profile, activeProfile.first != nil {
@@ -458,6 +479,68 @@ extension Home.RootView {
         ))
     }
 
+    /// Tai cannot restart itself, so the tap only dismisses; the notice stays down for the rest of this stall.
+    func acknowledgeGarminStall() {
+        GarminStallNotice.shared.acknowledge()
+    }
+
+    func openTidepoolSetting() {
+        selectedTab = 4
+        settingsPath.append(SearchResultTarget(screen: .tidepoolConfig, scrollLabel: "Tidepool Integration".localized))
+    }
+
+    /// In-app mirror of the meal-time reminder alarm: a live countdown until the user can eat, with the
+    /// meal summary and a cancel button.
+    @ViewBuilder func mealTimeReminderCountdownView(_ reminder: PendingMealTimeReminder) -> some View {
+        // Empty when neither half is present, matching the reminder body's wording; then only the
+        // countdown is shown.
+        let summary = MealTimeReminderSummary.compact(
+            carbs: NSDecimalNumber(decimal: reminder.carbs).doubleValue,
+            bolusAmount: NSDecimalNumber(decimal: reminder.bolusAmount).doubleValue
+        )
+        let mealSummary: String? = summary.isEmpty ? nil : summary
+
+        HStack {
+            Image(systemName: "fork.knife")
+                .font(.system(size: 25))
+                .accessibilityHidden(true)
+
+            Spacer()
+
+            VStack {
+                Text("Meal-Time Reminder")
+                    .font(.subheadline)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let mealSummary {
+                    Text(mealSummary)
+                        .font(.caption)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }.padding(.leading, 5)
+
+            Spacer()
+
+            // `max` keeps the range valid if this renders after the fire date but before expiry clears it.
+            Text(timerInterval: Date.now ... max(Date.now, reminder.fireDate), countsDown: true)
+                .font(.title3.monospacedDigit().bold())
+                .foregroundStyle(.orange)
+                .accessibilityLabel(Text("Time until you can eat"))
+
+            Button {
+                state.cancelMealTimeReminder()
+            } label: {
+                Image(systemName: "xmark.app")
+                    .font(.title)
+                    .foregroundColor(.primary)
+            }
+            .accessibilityLabel(Text("Stop meal-time reminder"))
+        }
+        .padding(.horizontal, 10)
+        .padding(.trailing, 8)
+        .frame(height: HomeLayout.bottomPanelHeight)
+        .glassPanel(tint: .orange, tintOpacity: 0.18, strokeOpacity: 0.30)
+    }
+
     func statsDistributionBar(_ segments: [(color: Color, fraction: CGFloat)]) -> some View {
         GeometryReader { g in
             let spacing: CGFloat = 2
@@ -474,48 +557,32 @@ extension Home.RootView {
         }
     }
 
-    private var todayMeanGlucose: Double? {
-        let startOfDay = Calendar.current.startOfDay(for: Date())
-        let values = state.glucoseFromPersistence
-            .filter { ($0.date ?? .distantPast) >= startOfDay }
-            .map { Double($0.glucose) }
-        guard !values.isEmpty else { return nil }
-        return values.reduce(0, +) / Double(values.count)
-    }
-
-    private var todayAverageString: String {
-        guard let mean = todayMeanGlucose else { return "--" }
-        if state.units == .mmolL {
-            return Decimal(mean).asMmolL.formatted(.number.precision(.fractionLength(1))) + " " + GlucoseUnits.mmolL.rawValue
-        }
-        return "\(Int(mean.rounded())) " + GlucoseUnits.mgdL.rawValue
-    }
-
-    private var todayGMIString: String {
-        guard let mean = todayMeanGlucose else { return "--" }
+    private func gmiString(_ meanGlucose: Double?) -> String {
+        guard let mean = meanGlucose else { return "--" }
         let gmiPercentage = 3.31 + 0.02392 * mean
         // settingsManager is injected after first render; default until then
         if state.settingsManager?.settings.eA1cDisplayUnit == .mmolMol {
             let gmiMmolMol = (gmiPercentage - 2.152) * 10.929
             return "\(Int(gmiMmolMol.rounded())) mmol/mol"
         }
-        return gmiPercentage.formatted(.number.precision(.fractionLength(1))) + " %"
+        return (gmiPercentage / 100).formatted(.oneDecimalPercent)
     }
 
     @ViewBuilder func statsBanner() -> some View {
         let face = state.settingsManager?.settings.homeStatsPanelFace ?? .timeInRange
-        let distribution = state.todayGlucoseDistribution
-        let coveragePct = distribution.veryLowPct + distribution.lowPct + distribution.inRangePct + distribution
-            .highPct + distribution.veryHighPct
-        let hasData = coveragePct > 0
+        let range = state.homeStatsPanelRange
+        let stats = state.statsPanelStats
+        let hasData = stats.hasData
+        let averageString = stats.meanGlucose?.formatted(withUnits: state.units) ?? "--"
+        let gmiValueString = gmiString(stats.meanGlucose)
         let tirString = hasData
-            ? distribution.inRangePct.formatted(.number.precision(.fractionLength(0 ... 1))) + " %"
-            : "-- %"
+            ? (stats.inRangePct / 100).formatted(.upToOneDecimalPercent)
+            : "--"
         let segments: [(color: Color, fraction: CGFloat)] = hasData ? [
-            (.red, CGFloat(distribution.veryLowPct / 100)),
-            (.orange, CGFloat(distribution.lowPct / 100)),
-            (.loopGreen, CGFloat(distribution.inRangePct / 100)),
-            (.purple, CGFloat((distribution.highPct + distribution.veryHighPct) / 100))
+            (.red, CGFloat(stats.veryLowPct / 100)),
+            (.orange, CGFloat(stats.lowPct / 100)),
+            (.loopGreen, CGFloat(stats.inRangePct / 100)),
+            (.purple, CGFloat((stats.highPct + stats.veryHighPct) / 100))
         ] : [(Color.secondary.opacity(0.3), 1)]
 
         Button {
@@ -534,11 +601,11 @@ extension Home.RootView {
                                 Text(tirString)
                                     .font(.callout).fontWeight(.bold).fontDesign(.rounded)
                                     .foregroundStyle(.primary)
-                                // chart shows 72h; make the daily scope explicit
+                                // chart shows 72h; make the reported scope explicit
                                 (
                                     Text("Time in Range", comment: "Stats banner subtitle").fontWeight(.semibold)
                                         + Text(" ")
-                                        + Text("today", comment: "Stats banner scope")
+                                        + Text(range.scopeName)
                                 )
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
@@ -554,7 +621,7 @@ extension Home.RootView {
                             (
                                 Text("Time in Range", comment: "Stats banner subtitle").fontWeight(.semibold)
                                     + Text(" ")
-                                    + Text("today", comment: "Stats banner scope")
+                                    + Text(range.scopeName)
                             )
                             .font(.footnote)
                             .foregroundStyle(.secondary)
@@ -569,13 +636,13 @@ extension Home.RootView {
                             // "⌀" read as a diameter sign, so spell the label out (#1474)
                             (
                                 Text("Avg. Glucose:", comment: "Stats banner label")
-                                    + Text(" \(todayAverageString) \u{00B7} GMI \(todayGMIString)")
+                                    + Text(" \(averageString) \u{00B7} GMI \(gmiValueString)")
                             )
                             .font(.subheadline).fontWeight(.semibold)
                             .foregroundStyle(.primary)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
-                            Text("Today's Average", comment: "Stats banner subtitle")
+                            Text(range.averageSubtitle)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -600,7 +667,7 @@ extension Home.RootView {
         .buttonStyle(.plain)
     }
 
-    @ViewBuilder func adjustmentsOverrideView(_ overrideString: String) -> some View {
+    @ViewBuilder func adjustmentsOverrideView(_ overrideString: (text: String, spoken: String)) -> some View {
         HStack {
             Image(systemName: "clock.arrow.2.circlepath")
                 .font(.title2)
@@ -614,9 +681,10 @@ extension Home.RootView {
                     .font(.subheadline)
                     .frame(alignment: .leading)
 
-                Text(overrideString)
+                Text(overrideString.text)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .accessibilityLabel(overrideString.spoken)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -627,7 +695,7 @@ extension Home.RootView {
         }
     }
 
-    @ViewBuilder func adjustmentsTempTargetView(_ tempTargetString: String) -> some View {
+    @ViewBuilder func adjustmentsTempTargetView(_ tempTargetString: (text: String, spoken: String)) -> some View {
         HStack {
             let targetValue = latestTempTarget.first?.target?.doubleValue ?? 0.0
             let rotationValue: Double = targetValue < 100 ? 180 : 0
@@ -643,9 +711,10 @@ extension Home.RootView {
                 ))
                     .font(.subheadline)
                     .frame(alignment: .leading)
-                Text(tempTargetString)
+                Text(tempTargetString.text)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .accessibilityLabel(tempTargetString.spoken)
                     .frame(alignment: .leading)
             }
         }
@@ -715,10 +784,11 @@ extension Home.RootView {
         var parts: [String] = []
         if let expires = profile.expiresAt {
             let minutesLeft = Int(expires.timeIntervalSince(now) / 60)
-            let countdown = minutesLeft > 0 ? formatHrMin(minutesLeft) : String(
-                localized: "Expiring",
-                comment: "Countdown text on Home profile banner when less than a minute of a timed activation remains"
-            )
+            let countdown = minutesLeft > 0 ? Duration.seconds(TimeInterval(minutesLeft) * 60)
+                .formattedTimeSpan(.largestTwoUnits) : String(
+                    localized: "Expiring",
+                    comment: "Countdown text on Home profile banner when less than a minute of a timed activation remains"
+                )
             parts.append(countdown)
         }
         parts += ProfileSummaryLabel.strings(
@@ -847,7 +917,7 @@ extension Home.RootView {
                 Text("No Active Adjustment")
                     .font(.subheadline)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Text("Profile at 100 %")
+                Text("Profile at \(1.0.formatted(.wholePercent))")
                     .font(.caption)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }.padding(.leading, 10)
@@ -985,7 +1055,7 @@ extension Home.RootView {
         /// - TRUE:  show the pump bolus
         /// - FALSE:  do not show a progress bar at all
         if let bolusTotal = state.lastPumpBolus?.bolus?.amount {
-            let bolusFraction = progress * (bolusTotal as Decimal)
+            let bolusFraction = progress * bolusTotal.decimalValue
             let bolusString =
                 (bolusProgressFormatter.string(from: bolusFraction as NSNumber) ?? "0")
                     + String(localized: " of ", comment: "Bolus string partial message: 'x U of y U' in home view") +

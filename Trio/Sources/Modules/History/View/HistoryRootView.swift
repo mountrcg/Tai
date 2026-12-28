@@ -282,7 +282,7 @@ extension History {
                 }
                 .glassActionSheet(
                     Text(deletionTarget?.title(units: state.units) ?? ""),
-                    message: deletionTarget.map { Text($0.message(units: state.units)) },
+                    message: deletionTarget.map { Text($0.message(units: state.units, bolusIncrement: state.bolusIncrement)) },
                     isPresented: Binding(
                         get: { deletionTarget != nil },
                         set: { if !$0 { deletionTarget = nil } }
@@ -371,7 +371,6 @@ extension History {
             // Convert Pump Events to TreatmentItem with filtering
             let treatments = pumpEventStored.compactMap { event -> TreatmentItem? in
                 guard let id = event.objectID as NSManagedObjectID? else {
-                    print("🚨 PumpEventStored has nil objectID") // Debugging
                     return nil
                 }
 
@@ -411,7 +410,6 @@ extension History {
             // Convert Carb Entries to TreatmentItem with filtering
             let meals = carbEntryStored.compactMap { meal -> TreatmentItem? in
                 guard let id = meal.objectID as NSManagedObjectID? else {
-                    print("🚨 CarbEntryStored has nil objectID") // Debugging
                     return nil
                 }
 
@@ -753,8 +751,7 @@ extension History {
         }
 
         @ViewBuilder private func adjustmentView(for item: AdjustmentItem) -> some View {
-            let formattedDates =
-                "\(Formatter.timeFormatter.string(from: item.startDate)) - \(Formatter.timeFormatter.string(from: item.endDate))"
+            let formattedDates = item.startDate.formattedTimeRange(to: item.endDate)
 
             let durationString = formatAdjustmentDuration(from: item.startDate, to: item.endDate)
 
@@ -815,9 +812,7 @@ extension History {
                             if state.settingsManager.settings.smoothGlucose, !glucose.isManual,
                                let smoothedGlucose = glucose.smoothedGlucose, smoothedGlucose != 0
                             {
-                                let smoothedGlucoseForDisplay = state.units == .mgdL ? smoothedGlucose
-                                    .description : smoothedGlucose.decimalValue
-                                    .formattedAsMmolL
+                                let smoothedGlucoseForDisplay = smoothedGlucose.decimalValue.formatted(for: state.units)
 
                                 (
                                     Text("(") +
@@ -830,7 +825,7 @@ extension History {
                             }
 
                             Spacer()
-                            Text(Formatter.dateFormatter.string(from: glucose.date ?? Date()))
+                            Text(glucose.date ?? Date(), format: .timeOfDay)
                         }.swipeActions {
                             Button(
                                 "Delete",
@@ -975,6 +970,16 @@ extension History {
                     if bolus.isExternal {
                         Text(String(localized: "External", comment: "External Insulin")).foregroundColor(.secondary)
                     }
+                    if bolus.isProgrammedByPumpUI {
+                        Image(systemName: "keyboard.onehanded.left")
+                            .foregroundColor(.secondary)
+                            .accessibilityLabel(
+                                String(
+                                    localized: "Programmed on pump",
+                                    comment: "Accessibility label for bolus programmed on the pump itself"
+                                )
+                            )
+                    }
                 } else if let tempBasal = item.tempBasal, let rate = tempBasal.rate {
                     Image(systemName: "circle.fill")
                         .foregroundColor(Color.insulin.opacity(0.4))
@@ -1012,7 +1017,7 @@ extension History {
                     )
                 }
                 Spacer()
-                Text(Formatter.timeFormatter.string(from: item.timestamp ?? Date())).moveDisabled(true)
+                Text(item.timestamp ?? Date(), format: .timeOfDay).moveDisabled(true)
             }
             .swipeActions {
                 if item.bolus != nil {
@@ -1052,7 +1057,7 @@ extension History {
                         )
                     }
                     Spacer()
-                    Text(Formatter.dateFormatter.string(from: meal.date ?? Date()))
+                    Text(meal.date ?? Date(), format: .timeOfDay)
                         .moveDisabled(true)
                 }
                 if let note = meal.note, note != "" {
@@ -1086,10 +1091,9 @@ extension History {
         }
 
         private func formatGlucose(_ value: Decimal, isManual: Bool) -> String {
-            let formatter = isManual ? manualGlucoseFormatter : Formatter.glucoseFormatter(for: state.units)
+            guard isManual else { return value.formatted(for: state.units) }
             let glucoseValue = state.units == .mmolL ? value.asMmolL : value
-            let formattedValue = formatter.string(from: glucoseValue as NSNumber) ?? "--"
-            return formattedValue
+            return manualGlucoseFormatter.string(from: glucoseValue as NSNumber) ?? "--"
         }
     }
 

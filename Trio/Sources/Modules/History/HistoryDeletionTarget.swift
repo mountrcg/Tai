@@ -35,18 +35,16 @@ extension History {
             }
         }
 
-        func message(units: GlucoseUnits) -> String {
+        func message(units: GlucoseUnits, bolusIncrement: Decimal) -> String {
             switch self {
             case let .glucose(glucose):
-                let glucoseToDisplay = units == .mgdL
-                    ? glucose.glucose.description
-                    : Int(glucose.glucose).formattedAsMmolL
-                return Formatter.dateFormatter.string(from: glucose.date ?? Date())
+                let glucoseToDisplay = Decimal(glucose.glucose).formatted(for: units)
+                return (glucose.date ?? Date()).formatted(.timeOfDay)
                     + ", " + glucoseToDisplay + " " + units.rawValue
             case let .insulin(pumpEvent):
-                var text = Formatter.dateFormatter.string(from: pumpEvent.timestamp ?? Date())
+                var text = (pumpEvent.timestamp ?? Date()).formatted(.timeOfDay)
                     + ", "
-                    + (Formatter.decimalFormatterWithThreeFractionDigits.string(from: pumpEvent.bolus?.amount ?? 0) ?? "0")
+                    + (pumpEvent.bolus?.amount?.decimalValue ?? 0).formatted(.insulin(increment: bolusIncrement))
                     + String(localized: " U", comment: "Insulin unit")
                 if let bolus = pumpEvent.bolus, bolus.isSMB {
                     text += String(localized: " SMB", comment: "Super Micro Bolus indicator in delete alert")
@@ -54,7 +52,7 @@ extension History {
                 return text
             case let .carbs(carbEntry):
                 guard carbEntry.fpuID != nil else {
-                    return Formatter.dateFormatter.string(from: carbEntry.date ?? Date())
+                    return (carbEntry.date ?? Date()).formatted(.timeOfDay)
                         + ", "
                         + (Formatter.decimalFormatterWithTwoFractionDigits.string(for: carbEntry.carbs) ?? "0")
                         + String(localized: " g", comment: "gram of carbs")

@@ -20,7 +20,6 @@ enum DeterminationGenerator {
         iobData: [IobResult],
         mealData: ComputedCarbs,
         autosensData: Autosens,
-        reservoirData: Decimal,
         glucose: [BloodGlucose],
         pumpHistory: [PumpHistoryEvent],
         microBolusAllowed: Bool,
@@ -36,7 +35,7 @@ enum DeterminationGenerator {
         guard let glucoseStatus = glucoseStatus else { throw DeterminationError.missingInputs }
 
         // Calculate autoISF status if enabled (this is where we have glucose data available)
-        debug(.openAPSSwift, "determineBasal: profile.autoisf = \(profile.autoisf)")
+        debug(.algorithm, "AutoISF is \(profile.autoisf ? "on" : "off")")
         let autoISFStatus: AutoISFGlucoseStatus? = OrefSubTimer.time("determineBasal.autoISFStatus") {
             profile.autoisf ?
                 glucoseStatus.getAutoISFGlucoseStatus(
@@ -44,11 +43,11 @@ enum DeterminationGenerator {
                     profile
                 ) : nil
         }
-        debug(.openAPSSwift, "determineBasal: autoISFStatus = \(autoISFStatus != nil ? "populated" : "nil")")
+        debug(.algorithm, "AutoISF glucose status \(autoISFStatus != nil ? "available" : "unavailable")")
         if let status = autoISFStatus {
-            debug(.openAPSSwift, "  dura_p=\(status.dura_p), delta_pl=\(status.delta_pl), delta_pn=\(status.delta_pn)")
-            debug(.openAPSSwift, "  r_squ=\(status.r_squ), a_0=\(status.a_0), bg_acceleration=\(status.bg_acceleration)")
-            debug(.openAPSSwift, "  dura_ISF_minutes=\(status.dura_ISF_minutes), dura_ISF_average=\(status.dura_ISF_average)")
+            debug(.algorithm, "AutoISF dura_p \(status.dura_p) min, delta_pl \(status.delta_pl), delta_pn \(status.delta_pn)")
+            debug(.algorithm, "AutoISF r_squ \(status.r_squ), a_0 \(status.a_0), BG acceleration \(status.bg_acceleration)")
+            debug(.algorithm, "AutoISF dura_ISF \(status.dura_ISF_minutes) min, average \(status.dura_ISF_average) mg/dL")
         }
 
         return try OrefSubTimer.time("determineBasal.body") {
@@ -60,7 +59,6 @@ enum DeterminationGenerator {
                 iobData: iobData,
                 mealData: mealData,
                 autosensData: autosensData,
-                reservoirData: reservoirData,
                 glucoseStatus: glucoseStatus,
                 pumpHistory: pumpHistory,
                 microBolusAllowed: microBolusAllowed,
@@ -74,6 +72,11 @@ enum DeterminationGenerator {
     /// Internal function to implement the core determine basal logic. We have a separate function
     /// from `generate` so that we can pass GlucoseStatus values directly into the function
     /// for testing.
+    ///
+    /// The temp in force comes in, and the rate to set goes out, through
+    /// `TempBasalFunctions.roundRate`: oref compared and emitted rates as JS numbers, and a
+    /// `Decimal` built from a pump's `Double` carries binary error that a JS number never showed,
+    /// so a rate never reaches the determination, or the comparisons, with it.
     static func determineBasal(
         profile: Profile,
         preferences: Preferences,
@@ -82,9 +85,53 @@ enum DeterminationGenerator {
         iobData: [IobResult],
         mealData: ComputedCarbs,
         autosensData: Autosens,
-        reservoirData _: Decimal,
         glucoseStatus: GlucoseStatus,
         pumpHistory: [PumpHistoryEvent] = [],
+        microBolusAllowed: Bool,
+        autoISFStatus: AutoISFGlucoseStatus?,
+        trioCustomOrefVariables: TrioCustomOrefVariables,
+        currentTime: Date
+    ) throws -> Determination? {
+        let currentTemp = TempBasal(
+            duration: currentTemp.duration,
+            rate: TempBasalFunctions.roundRate(currentTemp.rate),
+            temp: currentTemp.temp,
+            timestamp: currentTemp.timestamp
+        )
+
+        var determination = try determineBasalUnrounded(
+            profile: profile,
+            preferences: preferences,
+            units: units,
+            currentTemp: currentTemp,
+            iobData: iobData,
+            mealData: mealData,
+            autosensData: autosensData,
+            glucoseStatus: glucoseStatus,
+            pumpHistory: pumpHistory,
+            microBolusAllowed: microBolusAllowed,
+            autoISFStatus: autoISFStatus,
+            trioCustomOrefVariables: trioCustomOrefVariables,
+            currentTime: currentTime
+        )
+        // read into a local first: assigning `determination?.rate` from an expression that reads
+        // `determination` overlaps the write access the optional chain opens
+        if let rate = determination?.rate {
+            determination?.rate = TempBasalFunctions.roundRate(rate)
+        }
+        return determination
+    }
+
+    private static func determineBasalUnrounded(
+        profile: Profile,
+        preferences: Preferences,
+        units: GlucoseUnits,
+        currentTemp: TempBasal,
+        iobData: [IobResult],
+        mealData: ComputedCarbs,
+        autosensData: Autosens,
+        glucoseStatus: GlucoseStatus,
+        pumpHistory: [PumpHistoryEvent],
         microBolusAllowed: Bool,
         autoISFStatus: AutoISFGlucoseStatus?,
         trioCustomOrefVariables: TrioCustomOrefVariables,
@@ -837,7 +884,6 @@ enum DeterminationGenerator {
         let shortAvgDelta = glucoseStatus.shortAvgDelta
         let longAvgDelta = glucoseStatus.longAvgDelta
         let delta = glucoseStatus.delta
-        let device = glucoseStatus.device
 
         // Always use profile-supplied basal
         guard let profileBasal = profile.currentBasal else {
@@ -845,11 +891,7 @@ enum DeterminationGenerator {
         }
         let basal = profileBasal * trioCustomOrefVariables.overrideFactor()
 
-        // Compose tick for log
-        let tick: String = (delta > -0.5) ? "+\(delta.rounded(toPlaces: 0))" : "\(delta.rounded(toPlaces: 0))"
         let minDelta = min(delta, shortAvgDelta)
-        let minAvgDelta = min(shortAvgDelta, longAvgDelta)
-        let maxDelta = max(delta, shortAvgDelta, longAvgDelta)
 
         var reason = ""
 

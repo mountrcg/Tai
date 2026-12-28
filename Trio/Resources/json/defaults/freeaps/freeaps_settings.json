@@ -43,6 +43,7 @@
   "maxFat": 250,
   "maxProtein": 250,
   "confirmBolusFaster": false,
+  "watchUsageMode": "companion",
   "overrideFactor": 0.8,
   "fattyMeals": false,
   "fattyMealFactor": 0.7,
