@@ -822,7 +822,7 @@ final class BaseAPSManager: APSManager, Injectable {
         info(.pump, "Manual temp basal \(roundedRate) U/h for \(Int(duration / 60)) min requested")
 
         do {
-            try await pump.enactTempBasal(unitsPerHour: roundedRate, for: duration)
+            try await pump.enactTempBasal(doseId: UUID(), unitsPerHour: roundedRate, for: duration)
             info(.pump, "Manual temp basal enacted")
         } catch {
             warning(.pump, "Manual temp basal failed", error: error)
