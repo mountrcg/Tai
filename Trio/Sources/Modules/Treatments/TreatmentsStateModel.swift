@@ -56,6 +56,9 @@ extension Treatments {
         var iob: Decimal = 0
 
         var currentBG: Decimal = 0
+        var isGlucoseVeryLow = false
+        var isCurrentBGSmoothed = false
+        var isCurrentBGManual = false
         var fifteenMinInsulin: Decimal = 0
         var deltaBG: Decimal = 0
         var targetDifferenceInsulin: Decimal = 0
@@ -66,16 +69,6 @@ extension Treatments {
         var wholeCalc: Decimal = 0
         var factoredInsulin: Decimal = 0
         var insulinCalculated: Decimal = 0
-        var dosingMode: DosingMode = .open
-
-        /// What oref says is still needed on top of scheduled basal, discounted by the user's
-        /// Recommended Bolus Percentage and capped at Max Bolus. Never `smbToDeliver`, which oref
-        /// pairs with a compensating low temp that is not enacted here.
-        var algorithmSuggestedBolus: Decimal {
-            guard insulinRequired > 0 else { return 0 }
-            return min(insulinRequired * fraction, maxBolus)
-        }
-
         var fraction: Decimal = 0
         var basal: Decimal = 0
         var fattyMeals: Bool = false
@@ -365,7 +358,6 @@ extension Treatments {
             bolusIncrement = settingsManager.preferences.bolusIncrement
             basalIncrement = settingsManager.preferences.basalIncrement
             fraction = settings.settings.overrideFactor
-            dosingMode = settings.settings.dosingMode
             fattyMeals = settings.settings.fattyMeals
             fattyMealFactor = settings.settings.fattyMealFactor
             sweetMeals = settings.settings.sweetMeals
@@ -890,8 +882,13 @@ extension Treatments.StateModel {
         // Store all objects for the forecast graph
         glucoseFromPersistence = objects
 
+        func algorithmGlucose(_ glucose: GlucoseStored?) -> Decimal {
+            guard let glucose else { return 0 }
+            return Decimal(BaseGlucoseStorage.algorithmGlucoseValue(for: glucose, shouldSmoothGlucose: isSmoothingEnabled))
+        }
+
         // Always use the most recent reading for current glucose
-        let lastGlucose = objects.first?.glucose ?? 0
+        let lastGlucose = algorithmGlucose(objects.first)
 
         // Filter for readings less than 20 minutes old
         let twentyMinutesAgo = Date().addingTimeInterval(-20 * 60)
@@ -902,15 +899,19 @@ extension Treatments.StateModel {
 
         // Calculate delta using newest and oldest readings within 20-minute window
         let delta: Decimal
-        if let newestInWindow = recentObjects.first?.glucose, let oldestInWindow = recentObjects.last?.glucose {
+        if let newestInWindow = recentObjects.first, let oldestInWindow = recentObjects.last {
             // Newest is at index 0, oldest is at the last index
-            delta = Decimal(newestInWindow) - Decimal(oldestInWindow)
+            delta = algorithmGlucose(newestInWindow) - algorithmGlucose(oldestInWindow)
         } else {
             // Not enough data points in the window
             delta = 0
         }
 
-        currentBG = Decimal(lastGlucose)
+        currentBG = lastGlucose
+        isCurrentBGSmoothed = isSmoothingEnabled && objects.first.map { !$0.isManual && ($0.smoothedGlucose ?? 0) != 0 } == true
+        isCurrentBGManual = objects.first?.isManual == true
+        // Smoothing lags a fast drop, so the raw reading also counts
+        isGlucoseVeryLow = min(lastGlucose, Decimal(objects.first?.glucose ?? 0)) < 54
         deltaBG = delta
     }
 

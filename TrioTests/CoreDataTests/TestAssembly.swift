@@ -43,6 +43,16 @@ class TestAssembly: Assembly {
             BasePumpStatusStorage(resolver: r, contextProvider: { self.testContext })
         }.inObjectScope(.container)
 
+        // Names legacy files that do not exist, so tests leave the app's own files alone
+        container.register(SensorChangeStorage.self) { r in
+            BaseSensorChangeStorage(
+                resolver: r,
+                contextProvider: { self.testContext },
+                legacyFile: "monitor/cgm-state-tests.json",
+                legacyUploadedFile: "upload/uploaded-cgm-state-tests.json"
+            )
+        }.inObjectScope(.container)
+
         // Override DeterminationStorage registration for tests
         container.register(DeterminationStorage.self) { r in
             BaseDeterminationStorage(resolver: r, contextProvider: { self.testContext })
