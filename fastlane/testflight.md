@@ -293,30 +293,28 @@ Now certificates for username2 have been cleared out of Match-Secrets storage fo
 
 ## Building with Xcode Cloud instead
 
-Xcode Cloud (App Store Connect) can build and upload Trio too, without GitHub Actions or Fastlane. It uses the same App Store Connect app, identifiers and App Group as the browser build above, so set those up first. The scripts in `ci_scripts/` do what the GitHub build's own steps do:
+Xcode Cloud (App Store Connect) can build and upload Tai too, without GitHub Actions or Fastlane. It uses the same App Store Connect app, identifiers and App Group as the browser build above, so set those up first. The scripts in `ci_scripts/` do what the GitHub build's own steps do:
 
 * `ci_post_clone.sh` writes your team ID, puts the branch back on the checkout (so the app shows its branch, not "detached"), fetches the submodules and applies your patches from `patches/`, as "Customize Trio" does. A patch that doesn't apply stops the build
-* `ci_post_xcodebuild.sh` writes the branch, dev version and commit into TestFlight's "What to Test", as the GitHub build does
+* `ci_post_xcodebuild.sh` writes TestFlight's "What to Test": the hand-written text from `Testflight/WhatToTest.en-CA.txt`, then the branch, dev version and commit, then the last commits. It writes both `en-US` and `en-CA`, so `Testflight/WhatToTest.en-CA.txt` is the only file edited by hand; `en-US` is generated during the build
 
-### Set up Xcode Cloud without a Mac
+### Each fork sets up Xcode Cloud once
 
-Xcode Cloud is normally switched on for an app from Xcode on a Mac. If you have no Mac, follow the guide [Build Trio with Xcode Cloud](https://loopkit.github.io/xcode-cloud-setup/trio/). It works on an iPhone, or with a bookmark on a computer. It is for people who already build Trio with GitHub, so Trio is already in their TestFlight.
+Xcode Cloud is part of your own App Store Connect account, not of this repository. The repository only supplies the scripts in `ci_scripts/` and the text file `Testflight/WhatToTest.en-CA.txt`; the start condition and the workflow live in your account. So **each user must set up Xcode Cloud once for their own fork** before any trigger works.
 
-The guide opens a form on App Store Connect. The form connects your fork to Xcode Cloud, creates a workflow that archives the **Trio** scheme for TestFlight, and sets the Next Build Number above the highest build in TestFlight. After that, a build starts only when you start one, in the form or in App Store Connect. Build again at least once every 90 days so your TestFlight build does not expire.
+The first setup needs Xcode on a Mac (your own, a borrowed or a rented one). There is no Mac-free setup for Tai:
 
-Please read this before you use it:
-
-* In TestFlight, open Trio and turn off **Automatic Updates** first, so that you choose when a new build is installed on your phone
-* The form runs in your own browser while you are signed in to App Store Connect, so it acts as you on your Apple Developer account. Only open it from the link above, never from a link or file someone sent you
-* It uses calls that Apple does not document and can change at any time. If it stops with an error, nothing is broken: try again later, or do the setup once in Xcode on a Mac (a borrowed or rented one is enough), as described under [Set up the workflow](#set-up-the-workflow)
-* The guide and form are kept in [LoopKit/xcode-cloud-setup](https://github.com/LoopKit/xcode-cloud-setup), not in this repository, and are still in testing
+* Loop's "set up without a Mac" form in [LoopKit/xcode-cloud-setup](https://github.com/LoopKit/xcode-cloud-setup) is **not available for Tai**. It looks for the fixed bundle ID `org.nightscout.<TEAM>.trio`, while Tai uses `org.nightscout.<TEAM>.tai`, so the form stops, or connects to a separate Trio app if you have one. Tai support there would be separate work
+* If you have no Mac, stay with the GitHub build
 
 ### Set up the workflow
 
-The default workflow Xcode Cloud offers only has Build actions, which make no TestFlight build. In Xcode (Product > Xcode Cloud > Create Workflow, or Manage Workflows to change one), set it up like this:
+The default workflow Xcode Cloud offers only has Build actions, which make no TestFlight build. On a Mac, in Xcode (Product > Xcode Cloud > Create Workflow, or Manage Workflows to change one), set it up like this:
 
-* **Start Conditions**: Branch Changes for the branch you build (main, or dev), and add a weekly **Schedule** as a second start condition, so your TestFlight build doesn't expire after 90 days. Xcode Cloud builds your fork as it is; it does not update it from nightscout/Trio first, as the GitHub build does
-* **Actions**: remove the Build actions and add an **Archive** action: scheme **Trio**, platform iOS, Deployment Preparation **TestFlight (Internal Testing Only)** or TestFlight and App Store
+* **Start Conditions**: pick one of the two options below, and in both cases add a weekly **Schedule** as a second start condition, so your TestFlight build doesn't expire after 90 days. Xcode Cloud builds your fork as it is; it does not sync it from mountrcg/tai or nightscout/Trio first, as the GitHub build does
+    * **Option A, as upstream Trio**: Branch Changes on `main` or `dev`. A build then starts on every push to that branch
+    * **Option B, as the maintainer**: Branch Changes limited to the file `Testflight/WhatToTest.en-CA.txt`. A build then starts only when a fork sync brings in a new release text
+* **Actions**: remove the Build actions and add an **Archive** action: scheme **Trio** (the scheme keeps its name in Tai), platform iOS, Deployment Preparation **TestFlight (Internal Testing Only)** or TestFlight and App Store
 * **Post-Actions**: add **TestFlight Internal Testing** and choose your internal testing group, so each build is handed to your testers
 * **Environment**: optional, the environment variable below
 
