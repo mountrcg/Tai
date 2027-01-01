@@ -53,7 +53,7 @@ import Testing
             endDate: Date().addingTimeInterval(30 * 60),
             value: 1.2,
             unit: .unitsPerHour,
-            decisionId: nil
+            doseId: nil
         ))
     }
 
@@ -148,7 +148,8 @@ import Testing
             as: "monitor/status.json"
         )
 
-        _ = BasePumpStatusStorage(resolver: resolver, contextProvider: { testContext })
+        #expect(await storage.lastPumpStatus() == nil)
+        await storage.migrateLegacyStatusFile()
 
         let rows = await storedRows()
         #expect(rows.map(\.state) == ["suspended"])

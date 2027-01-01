@@ -76,6 +76,8 @@ final class OpenAPS {
             newOrefDetermination.duraMin = self.decimalToNSDecimalNumber(determination.duraMin)
             newOrefDetermination.duraAvg = self.decimalToNSDecimalNumber(determination.duraAvg)
             newOrefDetermination.bgAcce = self.decimalToNSDecimalNumber(determination.bgAcce)
+            newOrefDetermination.tempBasalDoseId = UUID()
+            newOrefDetermination.smbDoseId = UUID()
 
             if let predictions = determination.predictions {
                 ["iob": predictions.iob, "zt": predictions.zt, "cob": predictions.cob, "uam": predictions.uam]

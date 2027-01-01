@@ -185,6 +185,7 @@ final class BasePumpHistoryStorage: PumpHistoryStorage, Injectable {
                 newPumpEvent.timestamp = min(event.date, Date())
                 newPumpEvent.type = storedType.rawValue
                 newPumpEvent.syncIdentifier = syncIdentifier
+                newPumpEvent.doseId = event.dose?.doseId
                 newPumpEvent.isMutable = event.dose?.isMutable ?? false
                 newPumpEvent.isUploadedToNS = false
                 newPumpEvent.isUploadedToHealth = false
@@ -303,6 +304,7 @@ final class BasePumpHistoryStorage: PumpHistoryStorage, Injectable {
     /// values changed on an already-uploaded row, the upload flag resets and
     /// the re-POST replaces the NS document in place.
     private func updateMutablePumpEvent(_ event: PumpEventStored, with dose: DoseEntry) {
+        event.doseId = dose.doseId ?? event.doseId
         switch event.type {
         case PumpEventStored.EventType.bolus.rawValue:
             guard let bolus = event.bolus else { return }
