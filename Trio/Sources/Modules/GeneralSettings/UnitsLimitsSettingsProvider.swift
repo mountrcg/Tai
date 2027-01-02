@@ -11,6 +11,7 @@ extension UnitsLimitsSettings {
     final class Provider: BaseProvider, UnitsLimitsSettingsProvider {
         private let processQueue = DispatchQueue(label: "UnitsLimitsSettingsProvider.processQueue")
         @Injected() private var broadcaster: Broadcaster!
+        @Injected() private var settingsManager: SettingsManager!
 
         func settings() -> PumpSettings {
             storage.retrieve(OpenAPS.Settings.settings, as: PumpSettings.self)
@@ -32,28 +33,20 @@ extension UnitsLimitsSettings {
                 save(settings)
                 return Just(()).setFailureType(to: Error.self).eraseToAnyPublisher()
             }
-            let limits = DeliveryLimits(
-                maximumBasalRate: LoopQuantity(unit: .internationalUnitsPerHour, doubleValue: Double(settings.maxBasal)),
-                maximumBolus: LoopQuantity(unit: .internationalUnit, doubleValue: Double(settings.maxBolus))
-            )
+            let concentration = settingsManager.settings.insulinConcentration
+            let limits = DeliveryLimitsResolver.pumpVolumeLimits(from: settings, concentration: concentration)
             return Future { promise in
                 self.processQueue.async {
                     pump.syncDeliveryLimits(limits: limits) { result in
                         switch result {
                         case let .success(actual):
-                            // Store the limits from the pumpManager to ensure the correct values
-                            // Example: Dana pumps don't allow to set these limits, only to fetch them
-                            // This will ensure we always have the correct values stored
-                            save(PumpSettings(
-                                insulinActionCurve: settings.insulinActionCurve,
-                                maxBolus: Decimal(
-                                    actual.maximumBolus?
-                                        .doubleValue(for: .internationalUnit) ?? Double(settings.maxBolus)
-                                ),
-                                maxBasal: Decimal(
-                                    actual.maximumBasalRate?
-                                        .doubleValue(for: .internationalUnitsPerHour) ?? Double(settings.maxBasal)
-                                )
+                            // Store the limits the pumpManager reports back as U100 caps.
+                            // Example: Dana pumps don't allow to set these limits, only to fetch them,
+                            // and return pump-volume numbers that must be scaled by concentration.
+                            save(DeliveryLimitsResolver.u100Settings(
+                                fromReported: actual,
+                                requested: settings,
+                                concentration: concentration
                             ))
                             promise(.success(()))
                         case let .failure(error):

@@ -120,14 +120,35 @@ final class BaseDeviceDataManager: DeviceDataManager, Injectable {
                 // — silently rejecting temp basals that oref correctly
                 // determines are within the user's configured maxBasal.
                 let pumpSettings = settingsManager.pumpSettings
-                let deliveryLimits = DeliveryLimits(
-                    maximumBasalRate: LoopQuantity(unit: .internationalUnitsPerHour, doubleValue: Double(pumpSettings.maxBasal)),
-                    maximumBolus: LoopQuantity(unit: .internationalUnit, doubleValue: Double(pumpSettings.maxBolus))
+                let deliveryLimits = DeliveryLimitsResolver.pumpVolumeLimits(
+                    from: pumpSettings,
+                    concentration: concentration
                 )
 
-                processQueue.async {
+                processQueue.async { [weak self] in
                     pumpManager.syncDeliveryLimits(limits: deliveryLimits) { result in
-                        if case let .failure(error) = result {
+                        switch result {
+                        case let .success(actual):
+                            // Store what the pump reports back as U100 caps. A kit that ignores the
+                            // input and returns its own pump-volume limits (Dana) would otherwise be
+                            // lost, leaving stale caps for a concentration-scaled boundary.
+                            guard let self else { return }
+                            let current = self.settingsManager.pumpSettings
+                            guard self.pumpManager === pumpManager,
+                                  self.settingsManager.settings.insulinConcentration == concentration,
+                                  current.insulinActionCurve == pumpSettings.insulinActionCurve,
+                                  current.maxBolus == pumpSettings.maxBolus,
+                                  current.maxBasal == pumpSettings.maxBasal else { return }
+                            let stored = DeliveryLimitsResolver.u100Settings(
+                                fromReported: actual,
+                                requested: pumpSettings,
+                                concentration: concentration
+                            )
+                            self.storage.save(stored, as: OpenAPS.Settings.settings)
+                            self.broadcaster.notify(PumpSettingsObserver.self, on: self.processQueue) {
+                                $0.pumpSettingsDidChange(stored)
+                            }
+                        case let .failure(error):
                             warning(.pump, "Syncing delivery limits to the pump failed", error: error)
                         }
                     }
