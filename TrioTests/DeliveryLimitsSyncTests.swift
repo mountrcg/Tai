@@ -6,6 +6,7 @@ import LoopKitUI
 import Swinject
 import Testing
 import UIKit
+import XCTest
 
 @testable import Trio
 
@@ -162,43 +163,70 @@ import UIKit
 }
 
 /// Records every `pumpSettingsDidChange`; the broadcaster holds observers weakly, so the test keeps a
-/// strong reference. The first change fires `onChange`, letting the test await the broadcast without polling.
+/// strong reference. `SwiftNotificationCenter` is process-global, so the recorder fulfills its expectation
+/// only on a value this fixture produced, never on the first event a foreign observer happens to emit.
 private final class PumpSettingsRecorder: PumpSettingsObserver {
     private let lock = NSLock()
-    private var received: [PumpSettings] = []
-    private var onChange: ((PumpSettings) -> Void)?
-    var values: [PumpSettings] { lock.withLock { received } }
+    private var match: ((PumpSettings) -> Bool)?
+    private var expectation: XCTestExpectation?
+    private var captured: PumpSettings?
 
-    func whenChanged(_ block: @escaping (PumpSettings) -> Void) {
-        lock.withLock { onChange = block }
+    /// The fixture-owned event that released the wait, not merely the last value observed.
+    var capturedValue: PumpSettings? { lock.withLock { captured } }
+
+    func fulfill(_ expectation: XCTestExpectation, onValueMatching match: @escaping (PumpSettings) -> Bool) {
+        lock.withLock {
+            self.expectation = expectation
+            self.match = match
+        }
     }
 
     func pumpSettingsDidChange(_ pumpSettings: PumpSettings) {
-        let pending: ((PumpSettings) -> Void)? = lock.withLock {
-            received.append(pumpSettings)
-            defer { onChange = nil }
-            return onChange
+        let pending: XCTestExpectation? = lock.withLock {
+            guard let match, match(pumpSettings) else { return nil }
+            captured = pumpSettings
+            defer { expectation = nil; self.match = nil }
+            return expectation
         }
-        pending?(pumpSettings)
+        pending?.fulfill()
     }
 }
 
 /// Drives the production attach end to end through a pump double, so a broken forward at the attach
 /// boundary is caught — a direct call into `handleSyncedDeliveryLimits` would not reach it.
 @Suite("Delivery Limits Attach Integration Tests", .serialized) struct DeliveryLimitsAttachTests {
+    private let basalUnit = LoopUnit.internationalUnitsPerHour
+    private let bolusUnit = LoopUnit.internationalUnit
+
     @Test(
         "Production attach forwards the Dana read-back to persist scaled U100 caps and notify",
         .timeLimit(.minutes(1))
     ) @MainActor func testProductionAttachPersistsScaledCapsAndNotifies() async throws {
+        // Attach clears the shared legacy pump key (DeviceDataManager.swift:93) and writes a pump-state
+        // plist keyed by `pumpStateKey`; snapshot/restore the key and remove the file so the test leaves no
+        // host UserDefaults or Documents state behind.
+        let legacyPumpKey = "com.rileylink.PumpManagerRawValue"
+        let savedLegacyPumpValue = UserDefaults.standard.dictionary(forKey: legacyPumpKey)
+        let pumpStateKey = "DeliveryLimitsAttachTests.\(UUID().uuidString)"
+        let pumpStatePlist = FileManager.default
+            .urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent(pumpStateKey + ".plist")
+        defer {
+            if let savedLegacyPumpValue {
+                UserDefaults.standard.set(savedLegacyPumpValue, forKey: legacyPumpKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: legacyPumpKey)
+            }
+            try? FileManager.default.removeItem(at: pumpStatePlist)
+        }
+
         let coreDataStack = try await CoreDataStack.createForTests()
         let resolver = TrioApp.makeResolver(adding: [TestAssembly(testContext: coreDataStack.newTaskContext())])
 
         let storage = resolver.resolve(FileStorage.self)!
-        let settingsManager = resolver.resolve(SettingsManager.self)!
 
         let requested = PumpSettings(insulinActionCurve: 6, maxBolus: 10, maxBasal: 2)
         storage.save(requested, as: OpenAPS.Settings.settings)
-        settingsManager.settings.insulinConcentration = 0.5 // U50
 
         // Dana ignores the sent limits and answers on its own Bluetooth queue with these pump-volume
         // numbers, distinct from both the requested caps and what the attach sent it.
@@ -208,15 +236,43 @@ private final class PumpSettingsRecorder: PumpSettingsObserver {
         )
         let pump = OffQueueDanaPump(reported: reported)
 
-        let ddm = BaseDeviceDataManager(resolver: resolver, pumpStateKey: "DeliveryLimitsAttachTests.\(UUID().uuidString)")
+        // Seed the exact increments the attach derives for this pump at U50, so its preference write is a
+        // no-op. Otherwise `settingsManager.preferences` changes and `ActiveProfileMirror.shared` mirrors
+        // fixture preferences into the host `CoreDataStack.shared` active profile. Must precede the first
+        // `SettingsManager` resolve so the seeded values are the ones loaded.
+        var seededPreferences = Preferences()
+        seededPreferences.bolusIncrement = PumpIncrementResolver.resolve(
+            supportedBolusVolumes: pump.supportedBolusVolumes,
+            currentIncrement: seededPreferences.bolusIncrement,
+            concentration: 0.5
+        )
+        seededPreferences.basalIncrement = PumpIncrementResolver.resolveBasal(
+            supportedBasalRates: pump.supportedBasalRates,
+            concentration: 0.5
+        )
+        storage.save(seededPreferences, as: OpenAPS.Settings.preferences)
+
+        let settingsManager = resolver.resolve(SettingsManager.self)!
+        settingsManager.settings.insulinConcentration = 0.5 // U50
+
+        let ddm = BaseDeviceDataManager(resolver: resolver, pumpStateKey: pumpStateKey)
 
         let recorder = PumpSettingsRecorder()
-        resolver.resolve(Broadcaster.self)!.register(PumpSettingsObserver.self, observer: recorder)
+        let broadcaster = resolver.resolve(Broadcaster.self)!
+        broadcaster.register(PumpSettingsObserver.self, observer: recorder)
+        defer { broadcaster.unregister(PumpSettingsObserver.self, observer: recorder) }
 
-        await withCheckedContinuation { continuation in
-            recorder.whenChanged { _ in continuation.resume() }
-            ddm.pumpManager = pump
-        }
+        // Bounded wait on the fixture's own scaled caps: a dropped forward at the attach boundary fails
+        // here deterministically instead of stranding a continuation until the suite time limit, and a
+        // foreign broadcast cannot release the wait early. The broadcaster's processQueue precondition
+        // (Broadcaster.swift:24) still guards the real notify path.
+        let notification = XCTestExpectation(description: "pumpSettingsDidChange with scaled U100 caps")
+        recorder.fulfill(notification) { $0.maxBasal == 1.5 && $0.maxBolus == 12.5 }
+
+        ddm.pumpManager = pump
+
+        let waitResult = await XCTWaiter.fulfillment(of: [notification], timeout: 5)
+        #expect(waitResult == .completed)
 
         // The attach reaches the pump exactly once, sending M / c = 2 ÷ 0.5 = 4 U/hr and 10 ÷ 0.5 = 20 U.
         #expect(pump.syncCallCount == 1)
@@ -230,15 +286,13 @@ private final class PumpSettingsRecorder: PumpSettingsObserver {
         #expect(stored.maxBasal != requested.maxBasal)
         #expect(stored.maxBolus != requested.maxBolus)
 
-        let notified = recorder.values.last
+        // Assert on the fixture-owned event that released the wait, not whatever arrived last.
+        let notified = recorder.capturedValue
         #expect(notified?.maxBasal == 1.5)
         #expect(notified?.maxBolus == 12.5)
 
         withExtendedLifetime(ddm) {}
     }
-
-    private let basalUnit = LoopUnit.internationalUnitsPerHour
-    private let bolusUnit = LoopUnit.internationalUnit
 }
 
 /// A Dana-like pump double: the attach boundary calls `syncDeliveryLimits`, and this answers once on
