@@ -162,9 +162,9 @@ import XCTest
     }
 }
 
-/// Records every `pumpSettingsDidChange`; the broadcaster holds observers weakly, so the test keeps a
-/// strong reference. `SwiftNotificationCenter` is process-global, so the recorder fulfills its expectation
-/// only on a value this fixture produced, never on the first event a foreign observer happens to emit.
+/// Records every `pumpSettingsDidChange`; broadcasters hold observers weakly, so the test keeps a strong
+/// reference. Fulfills its expectation only on a value matching the supplied predicate, never on the first
+/// event that happens to arrive.
 private final class PumpSettingsRecorder: PumpSettingsObserver {
     private let lock = NSLock()
     private var match: ((PumpSettings) -> Bool)?
@@ -192,6 +192,64 @@ private final class PumpSettingsRecorder: PumpSettingsObserver {
     }
 }
 
+/// Instance-scoped `Broadcaster`: keeps its own weak observer table instead of the process-global
+/// `SwiftNotificationCenter`, so only this fixture's broadcasts reach its observers and a foreign
+/// publisher on the global bus cannot satisfy the wait. Retains the real dispatch-queue precondition.
+private final class FixtureBroadcaster: Broadcaster {
+    private let lock = NSLock()
+    private var observers: [String: NSHashTable<AnyObject>] = [:]
+
+    func register<T>(_ protocolType: T.Type, observer: T) {
+        let key = "\(protocolType)"
+        lock.withLock {
+            let table = observers[key] ?? NSHashTable<AnyObject>.weakObjects()
+            table.add(observer as AnyObject)
+            observers[key] = table
+        }
+    }
+
+    func unregister<T>(_ protocolType: T.Type, observer: T) {
+        lock.withLock { observers["\(protocolType)"]?.remove(observer as AnyObject) }
+    }
+
+    func unregister<T>(_ protocolType: T.Type) {
+        lock.withLock { observers["\(protocolType)"] = nil }
+    }
+
+    func notify<T>(_ protocolType: T.Type, on queue: DispatchQueue, block: @escaping (T) -> Void) {
+        dispatchPrecondition(condition: .onQueue(queue))
+        let current = lock.withLock { observers["\(protocolType)"]?.allObjects ?? [] }
+        for case let observer as T in current {
+            block(observer)
+        }
+    }
+}
+
+/// Binds the manager's `@Injected` broadcaster to the fixture instance, so its production notify path
+/// reaches the test's recorder rather than the process-global bus.
+private final class FixtureBroadcasterAssembly: Assembly {
+    private let broadcaster: Broadcaster
+    init(broadcaster: Broadcaster) { self.broadcaster = broadcaster }
+    func assemble(container: Container) {
+        container.register(Broadcaster.self) { _ in self.broadcaster }.inObjectScope(.container)
+    }
+}
+
+/// Isolates the two eager alert dependencies `injectServices` resolves in `BaseDeviceDataManager`:
+/// `SpyAlertManager` keeps `BaseTrioAlertManager` from replacing the shared AlarmKit acknowledgement
+/// handler in its init (TrioAlertManager.swift:123), and the history storage is pinned to the fixture's
+/// ephemeral suite so its migration never reads or cleans `UserDefaults.standard` (AlertStorage.swift:51).
+private final class FixtureAlertServicesAssembly: Assembly {
+    private let userDefaults: UserDefaults
+    init(userDefaults: UserDefaults) { self.userDefaults = userDefaults }
+    func assemble(container: Container) {
+        container.register(TrioAlertManager.self) { _ in SpyAlertManager() }.inObjectScope(.container)
+        container.register(AlertHistoryStorage.self) { r in
+            BaseAlertHistoryStorage(resolver: r, userDefaults: self.userDefaults)
+        }.inObjectScope(.container)
+    }
+}
+
 /// Drives the production attach end to end through a pump double, so a broken forward at the attach
 /// boundary is caught — a direct call into `handleSyncedDeliveryLimits` would not reach it.
 @Suite("Delivery Limits Attach Integration Tests", .serialized) struct DeliveryLimitsAttachTests {
@@ -202,26 +260,27 @@ private final class PumpSettingsRecorder: PumpSettingsObserver {
         "Production attach forwards the Dana read-back to persist scaled U100 caps and notify",
         .timeLimit(.minutes(1))
     ) @MainActor func testProductionAttachPersistsScaledCapsAndNotifies() async throws {
-        // Attach clears the shared legacy pump key (DeviceDataManager.swift:93) and writes a pump-state
-        // plist keyed by `pumpStateKey`; snapshot/restore the key and remove the file so the test leaves no
-        // host UserDefaults or Documents state behind.
-        let legacyPumpKey = "com.rileylink.PumpManagerRawValue"
-        let savedLegacyPumpValue = UserDefaults.standard.dictionary(forKey: legacyPumpKey)
+        // The manager backs its legacy pump key and `@Persisted` state with the injected defaults, so an
+        // ephemeral suite keeps the constructor and the attach's legacy-key clear off `UserDefaults.standard`.
+        // The pump-state plist is keyed by `pumpStateKey` in Documents; remove it so no host state is left.
+        let defaultsSuiteName = "DeliveryLimitsAttachTests.\(UUID().uuidString)"
+        let userDefaults = UserDefaults(suiteName: defaultsSuiteName)!
         let pumpStateKey = "DeliveryLimitsAttachTests.\(UUID().uuidString)"
         let pumpStatePlist = FileManager.default
             .urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent(pumpStateKey + ".plist")
         defer {
-            if let savedLegacyPumpValue {
-                UserDefaults.standard.set(savedLegacyPumpValue, forKey: legacyPumpKey)
-            } else {
-                UserDefaults.standard.removeObject(forKey: legacyPumpKey)
-            }
+            userDefaults.removePersistentDomain(forName: defaultsSuiteName)
             try? FileManager.default.removeItem(at: pumpStatePlist)
         }
 
         let coreDataStack = try await CoreDataStack.createForTests()
-        let resolver = TrioApp.makeResolver(adding: [TestAssembly(testContext: coreDataStack.newTaskContext())])
+        let fixtureBroadcaster = FixtureBroadcaster()
+        let resolver = TrioApp.makeResolver(adding: [
+            TestAssembly(testContext: coreDataStack.newTaskContext()),
+            FixtureBroadcasterAssembly(broadcaster: fixtureBroadcaster),
+            FixtureAlertServicesAssembly(userDefaults: userDefaults)
+        ])
 
         let storage = resolver.resolve(FileStorage.self)!
 
@@ -255,17 +314,42 @@ private final class PumpSettingsRecorder: PumpSettingsObserver {
         let settingsManager = resolver.resolve(SettingsManager.self)!
         settingsManager.settings.insulinConcentration = 0.5 // U50
 
-        let ddm = BaseDeviceDataManager(resolver: resolver, pumpStateKey: pumpStateKey)
+        // Skip pump bootstrap: the test installs the fake itself below, so the constructor must not run the
+        // nil-reset branch (shared active-profile mirror, shared battery-row deletion) or enable device
+        // battery monitoring. The injected suite keeps its `@Persisted` init off `UserDefaults.standard`.
+        let ddm = BaseDeviceDataManager(
+            resolver: resolver,
+            pumpStateKey: pumpStateKey,
+            userDefaults: userDefaults,
+            bootstrapFromPersistedState: false
+        )
 
         let recorder = PumpSettingsRecorder()
-        let broadcaster = resolver.resolve(Broadcaster.self)!
-        broadcaster.register(PumpSettingsObserver.self, observer: recorder)
-        defer { broadcaster.unregister(PumpSettingsObserver.self, observer: recorder) }
+        // The manager resolves this same instance through DI, so its production notify reaches the recorder.
+        #expect(resolver.resolve(Broadcaster.self) as? FixtureBroadcaster === fixtureBroadcaster)
+        fixtureBroadcaster.register(PumpSettingsObserver.self, observer: recorder)
+        defer { fixtureBroadcaster.unregister(PumpSettingsObserver.self, observer: recorder) }
+
+        // A payload-matching broadcast on a separate `FixtureBroadcaster` must not satisfy the fixture
+        // recorder, which observes only the injected instance; its own sink confirms the emit fired.
+        let foreignObserved = XCTestExpectation(description: "foreign broadcast reached its own observer")
+        let foreignSink = PumpSettingsRecorder()
+        foreignSink.fulfill(foreignObserved) { $0.maxBasal == 1.5 && $0.maxBolus == 12.5 }
+        let foreignIgnored = XCTestExpectation(description: "foreign broadcast does not reach the fixture recorder")
+        foreignIgnored.isInverted = true
+        recorder.fulfill(foreignIgnored) { $0.maxBasal == 1.5 && $0.maxBolus == 12.5 }
+        let foreignBroadcaster = FixtureBroadcaster()
+        foreignBroadcaster.register(PumpSettingsObserver.self, observer: foreignSink)
+        defer { foreignBroadcaster.unregister(PumpSettingsObserver.self, observer: foreignSink) }
+        foreignBroadcaster.notify(PumpSettingsObserver.self, on: .main) {
+            $0.pumpSettingsDidChange(PumpSettings(insulinActionCurve: 6, maxBolus: 12.5, maxBasal: 1.5))
+        }
+        #expect(await XCTWaiter.fulfillment(of: [foreignObserved], timeout: 5) == .completed)
+        #expect(await XCTWaiter.fulfillment(of: [foreignIgnored], timeout: 1) == .completed)
 
         // Bounded wait on the fixture's own scaled caps: a dropped forward at the attach boundary fails
-        // here deterministically instead of stranding a continuation until the suite time limit, and a
-        // foreign broadcast cannot release the wait early. The broadcaster's processQueue precondition
-        // (Broadcaster.swift:24) still guards the real notify path.
+        // here deterministically rather than stranding a continuation until the suite time limit. The
+        // fixture broadcaster keeps the production processQueue precondition (Broadcaster.swift:24).
         let notification = XCTestExpectation(description: "pumpSettingsDidChange with scaled U100 caps")
         recorder.fulfill(notification) { $0.maxBasal == 1.5 && $0.maxBolus == 12.5 }
 
@@ -290,6 +374,10 @@ private final class PumpSettingsRecorder: PumpSettingsObserver {
         let notified = recorder.capturedValue
         #expect(notified?.maxBasal == 1.5)
         #expect(notified?.maxBolus == 12.5)
+
+        // Seeding kept the attach's preference write a no-op: preferences never changed, so nothing mirrored
+        // to the host's shared active profile.
+        #expect(settingsManager.preferences == seededPreferences)
 
         withExtendedLifetime(ddm) {}
     }
