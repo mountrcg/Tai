@@ -1,10 +1,11 @@
 import CoreData
 import Foundation
+import HealthKit
 import LoopKit
-import MockKit
-import MockKitUI
+import LoopKitUI
 import Swinject
 import Testing
+import UIKit
 
 @testable import Trio
 
@@ -160,26 +161,35 @@ import Testing
     }
 }
 
-/// Records every `pumpSettingsDidChange`; the broadcaster holds observers weakly, so the test keeps
-/// a strong reference for the run.
+/// Records every `pumpSettingsDidChange`; the broadcaster holds observers weakly, so the test keeps a
+/// strong reference. The first change fires `onChange`, letting the test await the broadcast without polling.
 private final class PumpSettingsRecorder: PumpSettingsObserver {
     private let lock = NSLock()
     private var received: [PumpSettings] = []
+    private var onChange: ((PumpSettings) -> Void)?
     var values: [PumpSettings] { lock.withLock { received } }
+
+    func whenChanged(_ block: @escaping (PumpSettings) -> Void) {
+        lock.withLock { onChange = block }
+    }
+
     func pumpSettingsDidChange(_ pumpSettings: PumpSettings) {
-        lock.withLock { received.append(pumpSettings) }
+        let pending: ((PumpSettings) -> Void)? = lock.withLock {
+            received.append(pumpSettings)
+            defer { onChange = nil }
+            return onChange
+        }
+        pending?(pumpSettings)
     }
 }
 
-/// Covers the production `syncDeliveryLimits` completion in `DeviceDataManager`, not the resolver in
-/// isolation: storage persistence and the `PumpSettingsObserver` broadcast off the pump queue.
+/// Drives the production attach end to end through a pump double, so a broken forward at the attach
+/// boundary is caught — a direct call into `handleSyncedDeliveryLimits` would not reach it.
 @Suite("Delivery Limits Attach Integration Tests", .serialized) struct DeliveryLimitsAttachTests {
-    /// Dana ignores the sent limits, returns its own pump-volume numbers and calls back on its
-    /// Bluetooth queue. The read-back must hop to processQueue, store `reported × c` as U100 caps
-    /// and broadcast — `BaseBroadcaster.notify` traps if run off that queue.
     @Test(
-        "Off-queue Dana read-back persists scaled U100 caps and notifies"
-    ) @MainActor func testDanaOffQueueReadBackPersistsAndNotifies() async throws {
+        "Production attach forwards the Dana read-back to persist scaled U100 caps and notify",
+        .timeLimit(.minutes(1))
+    ) @MainActor func testProductionAttachPersistsScaledCapsAndNotifies() async throws {
         let coreDataStack = try await CoreDataStack.createForTests()
         let resolver = TrioApp.makeResolver(adding: [TestAssembly(testContext: coreDataStack.newTaskContext())])
 
@@ -190,32 +200,35 @@ private final class PumpSettingsRecorder: PumpSettingsObserver {
         storage.save(requested, as: OpenAPS.Settings.settings)
         settingsManager.settings.insulinConcentration = 0.5 // U50
 
-        let ddm = BaseDeviceDataManager(resolver: resolver, pumpStateKey: "DeliveryLimitsAttachTests.\(UUID().uuidString)")
-        let pump = MockPumpManager()
-        ddm.pumpManager = pump
-
-        // MockPumpManager echoes on the main queue 500 ms later, restoring the requested caps; let
-        // that attach settle before observing so only the Dana read-back is asserted.
-        try await Task.sleep(for: .seconds(1))
-
-        let recorder = PumpSettingsRecorder()
-        resolver.resolve(Broadcaster.self)!.register(PumpSettingsObserver.self, observer: recorder)
-        try await Task.sleep(for: .milliseconds(50)) // register() commits on a barrier queue
-
+        // Dana ignores the sent limits and answers on its own Bluetooth queue with these pump-volume
+        // numbers, distinct from both the requested caps and what the attach sent it.
         let reported = DeliveryLimits(
             maximumBasalRate: LoopQuantity(unit: .internationalUnitsPerHour, doubleValue: 3.0),
             maximumBolus: LoopQuantity(unit: .internationalUnit, doubleValue: 25.0)
         )
-        DispatchQueue(label: "dana.ble.simulated").sync {
-            ddm.handleSyncedDeliveryLimits(.success(reported), from: pump, requested: requested, concentration: 0.5)
-        }
-        try await Task.sleep(for: .milliseconds(300))
+        let pump = OffQueueDanaPump(reported: reported)
 
-        // 3 U/hr × 0.5 = 1.5, 25 U × 0.5 = 12.5, stored as U100 caps — distinct from the requested caps.
+        let ddm = BaseDeviceDataManager(resolver: resolver, pumpStateKey: "DeliveryLimitsAttachTests.\(UUID().uuidString)")
+
+        let recorder = PumpSettingsRecorder()
+        resolver.resolve(Broadcaster.self)!.register(PumpSettingsObserver.self, observer: recorder)
+
+        await withCheckedContinuation { continuation in
+            recorder.whenChanged { _ in continuation.resume() }
+            ddm.pumpManager = pump
+        }
+
+        // The attach reaches the pump exactly once, sending M / c = 2 ÷ 0.5 = 4 U/hr and 10 ÷ 0.5 = 20 U.
+        #expect(pump.syncCallCount == 1)
+        #expect(pump.sentLimits?.maximumBasalRate?.doubleValue(for: basalUnit) == 4.0)
+        #expect(pump.sentLimits?.maximumBolus?.doubleValue(for: bolusUnit) == 20.0)
+
+        // 3 U/hr × 0.5 = 1.5, 25 U × 0.5 = 12.5, stored at the settings key as U100 caps.
         let stored = settingsManager.pumpSettings
         #expect(stored.maxBasal == 1.5)
         #expect(stored.maxBolus == 12.5)
         #expect(stored.maxBasal != requested.maxBasal)
+        #expect(stored.maxBolus != requested.maxBolus)
 
         let notified = recorder.values.last
         #expect(notified?.maxBasal == 1.5)
@@ -223,4 +236,121 @@ private final class PumpSettingsRecorder: PumpSettingsObserver {
 
         withExtendedLifetime(ddm) {}
     }
+
+    private let basalUnit = LoopUnit.internationalUnitsPerHour
+    private let bolusUnit = LoopUnit.internationalUnit
+}
+
+/// A Dana-like pump double: the attach boundary calls `syncDeliveryLimits`, and this answers once on
+/// a private Bluetooth queue — off the pump's processQueue — so the test exercises the real forward
+/// into `handleSyncedDeliveryLimits` and the queue hop it performs before persisting and notifying.
+private final class OffQueueDanaPump: PumpManagerUI {
+    private let reported: DeliveryLimits
+    private let bleQueue = DispatchQueue(label: "fake.dana.ble")
+    private let lock = NSLock()
+    private var calls = 0
+    private var sent: DeliveryLimits?
+
+    var syncCallCount: Int { lock.withLock { calls } }
+    var sentLimits: DeliveryLimits? { lock.withLock { sent } }
+
+    init(reported: DeliveryLimits) {
+        self.reported = reported
+    }
+
+    init?(rawState _: RawStateValue) { nil }
+
+    func syncDeliveryLimits(limits deliveryLimits: DeliveryLimits, completion: @escaping (Result<DeliveryLimits, Error>) -> Void) {
+        lock.withLock {
+            calls += 1
+            sent = deliveryLimits
+        }
+        bleQueue.async { completion(.success(self.reported)) }
+    }
+
+    // MARK: Unused conformance
+
+    weak var pumpManagerDelegate: PumpManagerDelegate?
+    var pluginIdentifier: String { "OffQueueDanaPump" }
+    var localizedTitle: String { "Off-Queue Dana" }
+    var rawState: RawStateValue { [:] }
+    var isOnboarded: Bool { true }
+    var inSignalLoss: Bool { false }
+    var isInoperable: Bool { false }
+    var debugDescription: String { "OffQueueDanaPump" }
+    var smallImage: UIImage? { nil }
+    var pumpStatusHighlight: PumpStatusHighlight? { nil }
+    var pumpLifecycleProgress: DeviceLifecycleProgress? { nil }
+    var pumpStatusBadge: DeviceStatusBadge? { nil }
+
+    var supportedBasalRates: [Double] { [0.0, 0.05] }
+    var supportedBolusVolumes: [Double] { [0.05] }
+    var supportedMaximumBolusVolumes: [Double] { [30.0] }
+    var maximumBasalScheduleEntryCount: Int { 24 }
+    var minimumBasalScheduleEntryDuration: TimeInterval { 1800 }
+    var pumpRecordsBasalProfileStartEvents: Bool { false }
+    var pumpReservoirCapacity: Double { 300 }
+    var lastSync: Date? { nil }
+    var status: PumpManagerStatus {
+        PumpManagerStatus(
+            timeZone: .current,
+            device: HKDevice.local(),
+            pumpBatteryChargeRemaining: nil,
+            basalDeliveryState: nil,
+            bolusState: .noBolus,
+            insulinType: nil
+        )
+    }
+
+    static var onboardingMaximumBasalScheduleEntryCount: Int { 24 }
+    static var onboardingSupportedBasalRates: [Double] { [0.05] }
+    static var onboardingSupportedBolusVolumes: [Double] { [0.05] }
+    static var onboardingSupportedMaximumBolusVolumes: [Double] { [30.0] }
+    static var onboardingImage: UIImage? { nil }
+
+    func addStatusObserver(_: PumpManagerStatusObserver, queue _: DispatchQueue) {}
+    func removeStatusObserver(_: PumpManagerStatusObserver) {}
+    func ensureCurrentPumpData(completion: ((Date?) -> Void)?) { completion?(nil) }
+    func setMustProvideBLEHeartbeat(_: Bool) {}
+    func createBolusProgressReporter(reportingOn _: DispatchQueue) -> DoseProgressReporter? { nil }
+    func estimatedDuration(toBolus _: Double) -> TimeInterval { 0 }
+    func enactBolus(doseId _: UUID, units _: Double, activationType _: BolusActivationType, completion: @escaping (PumpManagerError?) -> Void) { completion(nil) }
+    func cancelBolus(completion: @escaping (PumpManagerResult<DoseEntry?>) -> Void) { completion(.success(nil)) }
+    func enactTempBasal(doseId _: UUID, unitsPerHour _: Double, for _: TimeInterval, completion: @escaping (PumpManagerError?) -> Void) { completion(nil) }
+    func suspendDelivery(completion: @escaping (Error?) -> Void) { completion(nil) }
+    func resumeDelivery(completion: @escaping (Error?) -> Void) { completion(nil) }
+    func syncBasalRateSchedule(items _: [RepeatingScheduleValue<Double>], completion: @escaping (Result<BasalRateSchedule, Error>) -> Void) {}
+    func acknowledgeAlert(alertIdentifier _: Alert.AlertIdentifier) async throws {}
+    func getSoundBaseURL() -> URL? { nil }
+    func getSounds() -> [Alert.Sound] { [] }
+
+    static func setupViewController(
+        initialSettings _: PumpManagerSetupSettings,
+        bluetoothProvider _: BluetoothProvider,
+        colorPalette _: LoopUIColorPalette,
+        allowDebugFeatures _: Bool,
+        prefersToSkipUserInteraction _: Bool,
+        allowedInsulinTypes _: [InsulinType]
+    ) -> SetupUIResult<PumpManagerViewController, PumpManagerUI> {
+        fatalError("unused")
+    }
+
+    func settingsViewController(
+        bluetoothProvider _: BluetoothProvider,
+        colorPalette _: LoopUIColorPalette,
+        allowDebugFeatures _: Bool,
+        allowedInsulinTypes _: [InsulinType]
+    ) -> PumpManagerViewController {
+        fatalError("unused")
+    }
+
+    func deliveryUncertaintyRecoveryViewController(
+        colorPalette _: LoopUIColorPalette,
+        allowDebugFeatures _: Bool
+    ) -> (UIViewController & CompletionNotifying) {
+        fatalError("unused")
+    }
+
+    func hudProvider(bluetoothProvider _: BluetoothProvider, colorPalette _: LoopUIColorPalette, allowedInsulinTypes _: [InsulinType]) -> HUDProvider? { nil }
+    static func createHUDView(rawValue _: HUDProvider.HUDViewRawState) -> BaseHUDView? { nil }
 }
