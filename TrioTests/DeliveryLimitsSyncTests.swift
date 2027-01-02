@@ -1,5 +1,9 @@
+import CoreData
 import Foundation
 import LoopKit
+import MockKit
+import MockKitUI
+import Swinject
 import Testing
 
 @testable import Trio
@@ -33,7 +37,10 @@ import Testing
         let configuredMaxBasal: Decimal = 3.0
         let defaultMaxBasal = PumpConfig.PumpInitialSettings.default.maxBasalRateUnitsPerHour
 
-        let limits = DeliveryLimitsResolver.pumpVolumeLimits(from: makeSettings(maxBasal: configuredMaxBasal, maxBolus: 10.0), concentration: 1)
+        let limits = DeliveryLimitsResolver.pumpVolumeLimits(
+            from: makeSettings(maxBasal: configuredMaxBasal, maxBolus: 10.0),
+            concentration: 1
+        )
 
         #expect(limits.maximumBasalRate?.doubleValue(for: basalUnit) == Double(configuredMaxBasal))
         #expect(limits.maximumBasalRate?.doubleValue(for: basalUnit) != defaultMaxBasal)
@@ -44,7 +51,10 @@ import Testing
         let configuredMaxBolus: Decimal = 25.0
         let defaultMaxBolus = PumpConfig.PumpInitialSettings.default.maxBolusUnits
 
-        let limits = DeliveryLimitsResolver.pumpVolumeLimits(from: makeSettings(maxBasal: 3.0, maxBolus: configuredMaxBolus), concentration: 1)
+        let limits = DeliveryLimitsResolver.pumpVolumeLimits(
+            from: makeSettings(maxBasal: 3.0, maxBolus: configuredMaxBolus),
+            concentration: 1
+        )
 
         #expect(limits.maximumBolus?.doubleValue(for: bolusUnit) == Double(configuredMaxBolus))
         #expect(limits.maximumBolus?.doubleValue(for: bolusUnit) != defaultMaxBolus)
@@ -55,7 +65,10 @@ import Testing
     /// U50 (c = 0.5): a 10 U cap must reach the pump as 20 volume (20 × 0.5 = 10 U), so the pump
     /// enforces the user's cap instead of halving it to 5 U.
     @Test("U50 sends doubled pump-volume limits for the same insulin-unit cap") func testDilutedSend() {
-        let limits = DeliveryLimitsResolver.pumpVolumeLimits(from: makeSettings(maxBasal: 2.0, maxBolus: 10.0), concentration: 0.5)
+        let limits = DeliveryLimitsResolver.pumpVolumeLimits(
+            from: makeSettings(maxBasal: 2.0, maxBolus: 10.0),
+            concentration: 0.5
+        )
         #expect(limits.maximumBolus?.doubleValue(for: bolusUnit) == 20.0)
         #expect(limits.maximumBasalRate?.doubleValue(for: basalUnit) == 4.0)
     }
@@ -101,7 +114,7 @@ import Testing
         #expect(stored.maxBasal == 1.5)
     }
 
-    @Test("Dana-style read-back at U200 scales down") func testDanaReadBackConcentrated() {
+    @Test("Dana-style read-back at U200 scales up by concentration") func testDanaReadBackConcentrated() {
         let requested = makeSettings(maxBasal: 2.0, maxBolus: 10.0)
         let stored = DeliveryLimitsResolver.u100Settings(
             fromReported: reported(maxBasal: 3.0, maxBolus: 20.0),
@@ -136,8 +149,7 @@ import Testing
     @Test("Fine-grid basal limits round-trip exactly at U10 and U50", arguments: [
         ("0.0425", "0.1", 0.425),
         ("0.0125", "0.5", 0.025)
-    ])
-    func fineGridRoundTrip(value: String, factor: String, expectedVolume: Double) {
+    ]) func fineGridRoundTrip(value: String, factor: String, expectedVolume: Double) {
         let basal = Decimal(string: value)!
         let concentration = Decimal(string: factor)!
         let requested = makeSettings(maxBasal: basal, maxBolus: 10)
@@ -145,5 +157,70 @@ import Testing
         #expect(limits.maximumBasalRate?.doubleValue(for: basalUnit) == expectedVolume)
         let stored = DeliveryLimitsResolver.u100Settings(fromReported: limits, requested: requested, concentration: concentration)
         #expect(stored.maxBasal == basal)
+    }
+}
+
+/// Records every `pumpSettingsDidChange`; the broadcaster holds observers weakly, so the test keeps
+/// a strong reference for the run.
+private final class PumpSettingsRecorder: PumpSettingsObserver {
+    private let lock = NSLock()
+    private var received: [PumpSettings] = []
+    var values: [PumpSettings] { lock.withLock { received } }
+    func pumpSettingsDidChange(_ pumpSettings: PumpSettings) {
+        lock.withLock { received.append(pumpSettings) }
+    }
+}
+
+/// Covers the production `syncDeliveryLimits` completion in `DeviceDataManager`, not the resolver in
+/// isolation: storage persistence and the `PumpSettingsObserver` broadcast off the pump queue.
+@Suite("Delivery Limits Attach Integration Tests", .serialized) struct DeliveryLimitsAttachTests {
+    /// Dana ignores the sent limits, returns its own pump-volume numbers and calls back on its
+    /// Bluetooth queue. The read-back must hop to processQueue, store `reported × c` as U100 caps
+    /// and broadcast — `BaseBroadcaster.notify` traps if run off that queue.
+    @Test(
+        "Off-queue Dana read-back persists scaled U100 caps and notifies"
+    ) @MainActor func testDanaOffQueueReadBackPersistsAndNotifies() async throws {
+        let coreDataStack = try await CoreDataStack.createForTests()
+        let resolver = TrioApp.makeResolver(adding: [TestAssembly(testContext: coreDataStack.newTaskContext())])
+
+        let storage = resolver.resolve(FileStorage.self)!
+        let settingsManager = resolver.resolve(SettingsManager.self)!
+
+        let requested = PumpSettings(insulinActionCurve: 6, maxBolus: 10, maxBasal: 2)
+        storage.save(requested, as: OpenAPS.Settings.settings)
+        settingsManager.settings.insulinConcentration = 0.5 // U50
+
+        let ddm = BaseDeviceDataManager(resolver: resolver, pumpStateKey: "DeliveryLimitsAttachTests.\(UUID().uuidString)")
+        let pump = MockPumpManager()
+        ddm.pumpManager = pump
+
+        // MockPumpManager echoes on the main queue 500 ms later, restoring the requested caps; let
+        // that attach settle before observing so only the Dana read-back is asserted.
+        try await Task.sleep(for: .seconds(1))
+
+        let recorder = PumpSettingsRecorder()
+        resolver.resolve(Broadcaster.self)!.register(PumpSettingsObserver.self, observer: recorder)
+        try await Task.sleep(for: .milliseconds(50)) // register() commits on a barrier queue
+
+        let reported = DeliveryLimits(
+            maximumBasalRate: LoopQuantity(unit: .internationalUnitsPerHour, doubleValue: 3.0),
+            maximumBolus: LoopQuantity(unit: .internationalUnit, doubleValue: 25.0)
+        )
+        DispatchQueue(label: "dana.ble.simulated").sync {
+            ddm.handleSyncedDeliveryLimits(.success(reported), from: pump, requested: requested, concentration: 0.5)
+        }
+        try await Task.sleep(for: .milliseconds(300))
+
+        // 3 U/hr × 0.5 = 1.5, 25 U × 0.5 = 12.5, stored as U100 caps — distinct from the requested caps.
+        let stored = settingsManager.pumpSettings
+        #expect(stored.maxBasal == 1.5)
+        #expect(stored.maxBolus == 12.5)
+        #expect(stored.maxBasal != requested.maxBasal)
+
+        let notified = recorder.values.last
+        #expect(notified?.maxBasal == 1.5)
+        #expect(notified?.maxBolus == 12.5)
+
+        withExtendedLifetime(ddm) {}
     }
 }
