@@ -52,11 +52,12 @@ final class BaseDeviceDataManager: DeviceDataManager, Injectable {
     @Injected() private var deviceLogStore: DeviceLogStore!
     // lazy to avoid circular dependency (NightscoutManager → PumpHistoryStorage)
     private var resolver: Resolver?
+    // backs the legacy pump key and the @Persisted properties; tests inject an ephemeral suite
+    private let userDefaults: UserDefaults
 
-    @Persisted(key: "BaseDeviceDataManager.lastEventDate") var lastEventDate: Date? = nil
+    @Persisted var lastEventDate: Date?
     @SyncAccess(lock: accessLock) private var lastPumpEventQueryStart: Date? = nil
-    @SyncAccess(lock: accessLock) @Persisted(key: "BaseDeviceDataManager.lastHeartBeatTime") var lastHeartBeatTime: Date =
-        .distantPast
+    @SyncAccess @Persisted var lastHeartBeatTime: Date
 
     let recommendsLoop = PassthroughSubject<Void, Never>()
     let bolusTrigger = CurrentValueSubject<BolusStatus, Never>(.noBolus)
@@ -90,7 +91,7 @@ final class BaseDeviceDataManager: DeviceDataManager, Injectable {
                 /// copy its rawValue to rawPumpManager which will be saved to persistant storage.
                 processQueue.async {
                     self.rawPumpManager = pumpManager.rawValue
-                    UserDefaults.standard.clearLegacyPumpManagerRawValue()
+                    self.userDefaults.clearLegacyPumpManagerRawValue()
                 }
 
                 pumpDisplayState.value = PumpDisplayState(name: pumpManager.localizedTitle, image: pumpManager.smallImage)
@@ -120,16 +121,19 @@ final class BaseDeviceDataManager: DeviceDataManager, Injectable {
                 // — silently rejecting temp basals that oref correctly
                 // determines are within the user's configured maxBasal.
                 let pumpSettings = settingsManager.pumpSettings
-                let deliveryLimits = DeliveryLimits(
-                    maximumBasalRate: LoopQuantity(unit: .internationalUnitsPerHour, doubleValue: Double(pumpSettings.maxBasal)),
-                    maximumBolus: LoopQuantity(unit: .internationalUnit, doubleValue: Double(pumpSettings.maxBolus))
+                let deliveryLimits = DeliveryLimitsResolver.pumpVolumeLimits(
+                    from: pumpSettings,
+                    concentration: concentration
                 )
 
-                processQueue.async {
+                processQueue.async { [weak self] in
                     pumpManager.syncDeliveryLimits(limits: deliveryLimits) { result in
-                        if case let .failure(error) = result {
-                            warning(.pump, "Syncing delivery limits to the pump failed", error: error)
-                        }
+                        self?.handleSyncedDeliveryLimits(
+                            result,
+                            from: pumpManager,
+                            requested: pumpSettings,
+                            concentration: concentration
+                        )
                     }
                 }
 
@@ -240,15 +244,34 @@ final class BaseDeviceDataManager: DeviceDataManager, Injectable {
     let pumpActivatedAtDate = CurrentValueSubject<Date?, Never>(nil)
     let pumpName = CurrentValueSubject<String, Never>("Pump")
 
-    /// `pumpStateKey` names the file that holds the pump's saved state. Tests pass their own, so a test pump
-    /// is not loaded by other device data managers.
-    init(resolver: Resolver, pumpStateKey: String = "PumpManagerState") {
+    /// `pumpStateKey` names the pump-state file so a test pump is not loaded by other managers.
+    /// `userDefaults` backs the legacy pump key and `@Persisted` state, letting a test pass an ephemeral
+    /// suite instead of `UserDefaults.standard`. `bootstrapFromPersistedState: false` lets a test assign
+    /// `pumpManager` itself, keeping the constructor off the nil-reset branch and battery monitoring.
+    init(
+        resolver: Resolver,
+        pumpStateKey: String = "PumpManagerState",
+        userDefaults: UserDefaults = .standard,
+        bootstrapFromPersistedState: Bool = true
+    ) {
+        self.userDefaults = userDefaults
         _rawPumpManager = PersistedProperty(key: pumpStateKey)
+        _lastEventDate = Persisted(wrappedValue: nil, key: "BaseDeviceDataManager.lastEventDate", storage: userDefaults)
+        _lastHeartBeatTime = SyncAccess(
+            wrappedValue: Persisted(
+                wrappedValue: .distantPast,
+                key: "BaseDeviceDataManager.lastHeartBeatTime",
+                storage: userDefaults
+            ),
+            lock: accessLock
+        )
         self.resolver = resolver
         injectServices(resolver)
         removeLegacyReservoirFile()
-        setupPumpManager()
-        UIDevice.current.isBatteryMonitoringEnabled = true
+        if bootstrapFromPersistedState {
+            setupPumpManager()
+            UIDevice.current.isBatteryMonitoringEnabled = true
+        }
 
         // Refresh the pump's heartbeat schedule on foreground, matching Loop's didBecomeActive
         appActiveCancellable = Foundation.NotificationCenter.default
@@ -267,10 +290,45 @@ final class BaseDeviceDataManager: DeviceDataManager, Injectable {
     }
 
     func setupPumpManager() {
-        if let pumpManagerRawValue = rawPumpManager ?? UserDefaults.standard.legacyPumpManagerRawValue {
+        if let pumpManagerRawValue = rawPumpManager ?? userDefaults.legacyPumpManagerRawValue {
             pumpManager = pumpManagerFromRawValue(pumpManagerRawValue)
         } else {
             pumpManager = nil
+        }
+    }
+
+    /// Persists the pump's reported delivery limits as U100 caps and broadcasts the change.
+    /// The completion can fire on the pump's own Bluetooth queue — Dana connects synchronously
+    /// and returns without hopping — so move onto processQueue before reading state or notifying;
+    /// BaseBroadcaster traps when notified off that queue.
+    func handleSyncedDeliveryLimits(
+        _ result: Result<DeliveryLimits, Error>,
+        from pumpManager: PumpManagerUI,
+        requested pumpSettings: PumpSettings,
+        concentration: Decimal
+    ) {
+        switch result {
+        case let .success(actual):
+            processQueue.async { [weak self] in
+                guard let self else { return }
+                let current = self.settingsManager.pumpSettings
+                guard self.pumpManager === pumpManager,
+                      self.settingsManager.settings.insulinConcentration == concentration,
+                      current.insulinActionCurve == pumpSettings.insulinActionCurve,
+                      current.maxBolus == pumpSettings.maxBolus,
+                      current.maxBasal == pumpSettings.maxBasal else { return }
+                let stored = DeliveryLimitsResolver.u100Settings(
+                    fromReported: actual,
+                    requested: pumpSettings,
+                    concentration: concentration
+                )
+                self.storage.save(stored, as: OpenAPS.Settings.settings)
+                self.broadcaster.notify(PumpSettingsObserver.self, on: self.processQueue) {
+                    $0.pumpSettingsDidChange(stored)
+                }
+            }
+        case let .failure(error):
+            warning(.pump, "Syncing delivery limits to the pump failed", error: error)
         }
     }
 
@@ -577,7 +635,7 @@ extension BaseDeviceDataManager: PumpManagerDelegate {
             // is not wiped. A deletion is the one case that must clear it, or the pump comes back
             // at the next launch.
             self.rawPumpManager = nil
-            UserDefaults.standard.clearLegacyPumpManagerRawValue()
+            self.userDefaults.clearLegacyPumpManagerRawValue()
             self.broadcaster.notify(PumpDeactivatedObserver.self, on: self.processQueue) {
                 $0.pumpDeactivatedDidChange()
             }
